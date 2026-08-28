@@ -16,6 +16,10 @@
     --pi-success: #3fb950;
     --pi-success-bg: #0f1b12;
     --pi-danger: #ff7b72;
+    --pi-warning: #d29922;
+    --pi-warning-border: #6e5200;
+    --pi-warning-surface: #1f1a10;
+    --pi-border-muted: #21262d;
   }
 
   html, body {
@@ -25,7 +29,18 @@
     font: 14px system-ui, sans-serif;
   }
 
-  .page { max-width: 340px; margin: 0 auto; padding: 24px 16px 80px; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 24px 16px 80px; }
+  /* the chip/spacing demos mimic the narrow chat column */
+  .narrow { max-width: 380px; }
+
+  /* container that models .chat */
+  .chat { padding: 16px; box-sizing: border-box; border: 1px dashed #2a2f37; border-radius: 6px; }
+  /* single knob for spacing between top-level blocks */
+  .chat.spaced { --pi-block-gap: 14px; }
+  .chat.spaced > * { margin: 0; }
+  .chat.spaced > * + * { margin-top: var(--pi-block-gap); }
+  /* scroll markers are inline: no vertical box, so the owl rule stays uniform */
+  .scroll-marker { display: inline; }
 
   .section-label {
     margin: 28px 0 10px;
@@ -119,18 +134,403 @@
     cursor: pointer;
     transition: border-color .12s ease, background .12s ease;
   }
-  .after .event-chip.ok { border-color: var(--pi-success); }
+  /* done, ok -> gray frame (the default border) */
+  .after .event-chip.ok { border-color: var(--pi-border); }
+  /* done, failed -> red frame */
   .after .event-chip.fail { border-color: var(--pi-danger); }
+  /* in progress -> frame oscillates yellow <-> gold */
+  .after .event-chip.running {
+    border-color: #f2cc60;
+    animation: chip-pulse 1.1s ease-in-out infinite;
+  }
+  @keyframes chip-pulse {
+    0%, 100% { border-color: #f2cc60; box-shadow: 0 0 0 0 #f2cc6000; }
+    50% { border-color: var(--pi-warning); box-shadow: 0 0 6px 0 #d2992255; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .after .event-chip.running { animation: none; border-color: var(--pi-warning); }
+  }
   .after .event-chip:hover, .after .event-chip:focus-visible {
     border-color: var(--pi-accent);
     background: #1c1c24;
     outline: none;
   }
+
+  /* ===== gallery: long-form event cards (from ToolExecutionView.ts + shared.ts) ===== */
+  .gallery { display: grid; gap: 24px; }
+  .gallery .case { display: grid; gap: 6px; }
+  .gallery .case-title { color: var(--pi-text); font-size: 13px; font-weight: 600; }
+  .gallery .case-title .glyph { margin-right: 6px; }
+  .gallery .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+  .gallery .col { min-width: 0; display: grid; gap: 5px; }
+  .gallery .col-label { color: var(--pi-dim); font-size: 10px; letter-spacing: .08em; text-transform: uppercase; }
+
+  .tool-card { display: grid; gap: 8px; width: 100%; box-sizing: border-box; overflow: hidden; border: 1px solid var(--pi-border); border-radius: 3px; background: var(--pi-bg); padding: 9px; color: var(--pi-text); }
+  .tool-card.running, .tool-card.pending { border-color: var(--pi-warning-border); background: var(--pi-warning-surface); }
+  .tool-card.success { border-color: var(--pi-success-border); background: var(--pi-success-bg); }
+  .tool-card.error { border-color: var(--pi-danger); background: color-mix(in srgb, var(--pi-danger) 10%, var(--pi-bg)); }
+  .tool-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+  .tool-header.toggles { cursor: pointer; }
+  .disclosure { flex: 0 0 auto; color: var(--pi-dim); }
+  .tool-title { flex: 1 1 auto; display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+  .status-icon { flex: 0 0 auto; color: var(--pi-muted); }
+  .tool-card strong { flex: 0 0 auto; color: var(--pi-text); }
+  .path, .tool-summary { display: block; flex: 1 1 auto; min-width: 0; max-width: 100%; overflow-x: auto; overflow-y: hidden; white-space: pre; color: var(--pi-accent); font: 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .tool-summary { color: var(--pi-muted); }
+  .tool-meta { flex: 0 0 auto; display: inline-flex; align-items: baseline; gap: 8px; color: var(--pi-muted); font-size: 12px; }
+  .diff-stats { display: inline-flex; gap: 3px; }
+  .diff-stats .added { color: var(--pi-success); }
+  .diff-stats .removed { color: var(--pi-danger); }
+  .status-label { text-transform: uppercase; letter-spacing: .04em; color: var(--pi-muted); }
+  .error-text { margin: 0; border: 1px solid var(--pi-danger); border-radius: 7px; background: color-mix(in srgb, var(--pi-danger) 10%, var(--pi-bg)); color: var(--pi-danger); padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .text-body { border-top: 1px solid var(--pi-border-muted); padding-top: 6px; }
+  .detail-target, .detail-result { display: grid; gap: 4px; margin-top: 8px; min-width: 0; }
+  .detail-label { color: var(--pi-muted); font-size: 12px; text-transform: uppercase; letter-spacing: .04em; }
+  .text-body pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--pi-text); }
+  .detail-result pre { box-sizing: border-box; max-width: 100%; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--pi-border-muted); border-radius: 7px; background: var(--pi-bg); padding: 8px; white-space: pre; }
+  .detail-target-value { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pi-accent); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .diff-details { min-width: 0; max-width: 100%; border-top: 1px solid var(--pi-border-muted); padding-top: 6px; }
+  .diff-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin-top: 8px; color: var(--pi-muted); font-size: 12px; }
+  .diff-toolbar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool-card button { border: 1px solid var(--pi-border); border-radius: 6px; background: var(--pi-surface); color: var(--pi-text); padding: 3px 7px; font: 12px system-ui, sans-serif; cursor: pointer; }
+  .tool-card button:hover { border-color: var(--pi-accent); }
+  .diff { box-sizing: border-box; width: 100%; max-width: 100%; margin: 0; overflow-x: auto; overflow-y: hidden; border: 1px solid var(--pi-border-muted); border-radius: 7px; background: var(--pi-bg); padding: 8px 0; color: var(--pi-muted); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.45; }
+  .diff-content { display: block; width: max-content; min-width: 100%; }
+  .diff span { display: block; min-height: 1.45em; padding: 0 8px; white-space: pre; }
+  .diff .context { color: var(--pi-muted); }
+  .diff .hunk { color: var(--pi-accent); }
+  .diff .added { background: color-mix(in srgb, var(--pi-success) 12%, transparent); }
+  .diff .removed { background: color-mix(in srgb, var(--pi-danger) 12%, transparent); }
+
+  .thinking-block { border-radius: 3px; background: #33240d; color: #f0d6a8; padding: 6px 10px; margin: 0; }
+  .thinking-block > summary { display: block; list-style: none; cursor: pointer; color: #e6c789; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .thinking-block > summary::-webkit-details-marker { display: none; }
+  .thinking-block .thinking-open-label { display: none; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+  .thinking-block[open] > summary { white-space: normal; margin-bottom: 6px; }
+  .thinking-block[open] .thinking-preview { display: none; }
+  .thinking-block[open] .thinking-open-label { display: inline; }
+  .thinking-body { white-space: pre-wrap; line-height: 1.45; }
+
+  .divider { margin: 40px 0 4px; padding-top: 20px; border-top: 1px solid var(--pi-border); color: var(--pi-muted); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
+
+  /* ===== live summary chips (running, rightmost) ===== */
+  /* shared snippet fonts: tweak these two to restyle every snippet + path */
+  .snippet-mono, .lc-text.mono, .lc-src { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .snippet-prose, .lc-text.prose { font: 12px system-ui, sans-serif; }
+  /* code snippets: narrower mono at a smaller size (fits more), dark yellow.
+     keep this in sync with FONTS.code so measured truncation matches rendering. */
+  .snippet-code, .lc-text.code { font: 11px "Iosevka Term", "SF Mono", "PragmataPro Mono", "Roboto Mono", Menlo, ui-monospace, monospace; color: #c9a227; }
+
+  .live-chip { display: inline-flex; align-items: stretch; max-width: var(--lc-width, 250px); height: 26px; box-sizing: border-box; border: 1px solid #f2cc60; border-radius: 6px; background: #17171c; overflow: hidden; vertical-align: middle; animation: chip-pulse 1.1s ease-in-out infinite; }
+  .live-chip .lc-icon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 26px; font-size: 14px; line-height: 1; }
+  .live-chip .lc-icon img { display: block; width: 16px; height: 16px; object-fit: contain; }
+  /* monochrome/dark logos (e.g. rust) render via a mask so they can be tinted */
+  .live-chip .lc-icon i.lc-tint { display: block; width: 16px; height: 16px; background-color: var(--tint, #cfd3da); -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
+  .live-chip .lc-rule { flex: 0 0 auto; width: 1px; background: #f2cc60; opacity: .5; }
+  .live-chip .lc-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; line-height: 1; padding: 0 8px; white-space: nowrap; overflow: hidden; color: var(--pi-text); }
+  /* emoji-only RHS: mirror the LHS icon box (26px, centred, no text padding) */
+  .live-chip .lc-text.iconcell { flex: 0 0 26px; width: 26px; padding: 0; justify-content: center; font-size: 14px; }
+  /* thinking: fixed width so the ticker does not juggle; show the tail, no ellipsis */
+  .live-chip.thinking .lc-text { flex: 0 0 var(--lc-textw, 207px); width: var(--lc-textw, 207px); color: var(--pi-muted); justify-content: flex-end; }
+  @media (prefers-reduced-motion: reduce) { .live-chip { animation: none; border-color: var(--pi-warning); } }
+
+  .lc-row { display: flex; align-items: center; gap: 14px; margin: 10px 0; }
+  .lc-row .live-chip { flex: 0 0 auto; }
+  .lc-tag { flex: 0 0 150px; color: var(--pi-dim); font-size: 11px; letter-spacing: .04em; }
+  .lc-src { flex: 1 1 auto; min-width: 0; color: var(--pi-dim); opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
 </head>
 <body>
 <div class="page">
 
+  <div class="section-label">live summary chips &mdash; running (yellow), rightmost only, max 250px</div>
+  <div id="live-chips"></div>
+
+  <div class="section-label" style="margin-top:36px">gallery &mdash; event long forms, unexpanded vs expanded</div>
+  <div class="gallery after">
+
+    <!-- bash: Command target + Result body -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">$</span>bash &mdash; success</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>bash</strong><span class="tool-summary">echo "--- pi settings locations ---"; ls -la ~/.pi; find ~/.pi -maxdepth 2 -name "*.json"</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>bash</strong><span class="tool-summary">echo "--- pi settings locations ---"; ls -la ~/.pi; find ~/.pi -maxdepth 2 -name "*.json"</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">Command</span><pre class="detail-target-value">echo "--- pi settings locations ---"; ls -la ~/.pi; find ~/.pi -maxdepth 2 -name "*.json"</pre></div>
+              <div class="detail-result"><span class="detail-label">Result</span><pre>--- pi settings locations ---
+total 0
+drwxr-xr-x@   4 tali  staff   128 Aug 25 16:46 .
+drwxr-x---+ 128 tali  staff  4096 Aug 27 16:37 ..
+drwxr-xr-x@  11 tali  staff   352 Aug 27 16:37 agent
+---
+/Users/tali/.pi/agent/settings.json
+/Users/tali/.pi/agent/auth.json</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- read: File target + Result body -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#128065;&#65039;</span>read &mdash; success</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>read</strong><span class="path">/Users/tali/.pi/agent/settings.json</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>read</strong><span class="path">/Users/tali/.pi/agent/settings.json</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">File</span><pre class="detail-target-value">/Users/tali/.pi/agent/settings.json</pre></div>
+              <div class="detail-result"><span class="detail-label">Result</span><pre>{
+  "lastChangelogVersion": "0.84.3",
+  "theme": "dark",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-4-8",
+  "defaultThinkingLevel": "medium",
+  "quietStartup": true
+}</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- edit: File target + diff body + diff-stats -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#9999;&#65039;</span>edit &mdash; success (diff)</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>edit</strong><span class="path">/Users/tali/github/rho/extensions/lib/config.ts</span></div>
+              <div class="tool-meta"><span>1 edit</span><span class="diff-stats"><b class="added">+13</b><span>/</span><b class="removed">-0</b></span><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>edit</strong><span class="path">/Users/tali/github/rho/extensions/lib/config.ts</span></div>
+              <div class="tool-meta"><span>1 edit</span><span class="diff-stats"><b class="added">+13</b><span>/</span><b class="removed">-0</b></span><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="diff-details">
+              <div class="detail-target"><span class="detail-label">File</span><pre class="detail-target-value">/Users/tali/github/rho/extensions/lib/config.ts</pre></div>
+              <div class="diff-toolbar"><span>Applied diff</span><button type="button">Copy diff</button></div>
+              <pre class="diff" aria-label="Applied diff"><code class="diff-content"><span class="context"> 287         borderColor: field('border-color', isHexColor, 'FFFFFF'),</span><span class="context"> 288     },</span><span class="added">+289     abort: {</span><span class="added">+290         key: field(</span><span class="added">+291             'key',</span><span class="added">+292             isString,</span><span class="added">+293             'f12',</span><span class="added">+294             'a second key that aborts the current agent turn',</span><span class="added">+295         ),</span><span class="added">+296     },</span><span class="context"> 289     stash: {</span><span class="context"> 290         demoteTo: field(</span></code></pre>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- write: File target + Result body -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#9999;&#65039;</span>write &mdash; success</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>write</strong><span class="path">/Users/tali/github/rho/extensions/hard-abort.ts</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>write</strong><span class="path">/Users/tali/github/rho/extensions/hard-abort.ts</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">File</span><pre class="detail-target-value">/Users/tali/github/rho/extensions/hard-abort.ts</pre></div>
+              <div class="detail-result"><span class="detail-label">Result</span><pre>Wrote 1583 bytes to /Users/tali/github/rho/extensions/hard-abort.ts</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- web_search: Input target + Result body -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#128269;</span>web_search &mdash; success</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>web_search</strong><span class="tool-summary">Safari MCP server safaridriver WebDriver (+2 queries)</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>web_search</strong><span class="tool-summary">Safari MCP server safaridriver WebDriver (+2 queries)</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">Input</span><pre class="detail-target-value">Safari MCP server safaridriver WebDriver (+2 queries)</pre></div>
+              <div class="detail-result"><span class="detail-label">Result</span><pre># Safari MCP Server Summary
+
+## Official Apple Support
+Safari 27 (beta) and Safari Technology Preview 247+ include an official
+Safari MCP server built on safaridriver. This allows opening tabs, reading
+the DOM, capturing screenshots, and monitoring console and network.</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- default glyph: generic tool -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#128295;</span>ctx_execute &mdash; default glyph</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card success">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>ctx_execute</strong><span class="tool-summary">language: javascript</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">done</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card success expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10003;</span><strong>ctx_execute</strong><span class="tool-summary">language: javascript</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">done</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">Input</span><pre class="detail-target-value">language: javascript</pre></div>
+              <div class="detail-result"><span class="detail-label">Result</span><pre>47 files analyzed, 15,314 LoC summarized</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- error state -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">$</span>bash &mdash; error</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card error">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#10007;</span><strong>bash</strong><span class="tool-summary">rg --json 'todo' src</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">failed</span></div>
+            </div>
+            <pre class="error-text">bash: rg: command not found</pre>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card error expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#10007;</span><strong>bash</strong><span class="tool-summary">rg --json 'todo' src</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">failed</span></div>
+            </div>
+            <pre class="error-text">bash: rg: command not found</pre>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">Command</span><pre class="detail-target-value">rg --json 'todo' src</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- running state -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">$</span>bash &mdash; running (in progress)</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <section class="tool-card running">
+            <div class="tool-header toggles" aria-expanded="false">
+              <div class="tool-title"><span class="status-icon">&#9679;</span><strong>bash</strong><span class="tool-summary">npm run build</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9656;</span><span class="status-label">running</span></div>
+            </div>
+          </section>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <section class="tool-card running expanded">
+            <div class="tool-header toggles" aria-expanded="true">
+              <div class="tool-title"><span class="status-icon">&#9679;</span><strong>bash</strong><span class="tool-summary">npm run build</span></div>
+              <div class="tool-meta"><span class="disclosure">&#9662;</span><span class="status-label">running</span></div>
+            </div>
+            <div class="text-body">
+              <div class="detail-target"><span class="detail-label">Command</span><pre class="detail-target-value">npm run build</pre></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- thinking block -->
+    <div class="case">
+      <div class="case-title"><span class="glyph">&#129320;</span>thinking</div>
+      <div class="cols">
+        <div class="col">
+          <div class="col-label">unexpanded</div>
+          <details class="thinking-block">
+            <summary><span class="thinking-preview">I want to look into the pi settings and rho extensions, so I'm searching for the settings file to check the retry configuration.</span><span class="thinking-open-label">thinking</span></summary>
+            <div class="thinking-body">I want to look into the pi settings and rho extensions, so I'm searching for the settings file to check the retry configuration.
+
+The settings live under ~/.pi/agent. I should read settings.json first, then look at whether a per-package override exists.</div>
+          </details>
+        </div>
+        <div class="col">
+          <div class="col-label">expanded</div>
+          <details class="thinking-block" open>
+            <summary><span class="thinking-preview">I want to look into the pi settings and rho extensions, so I'm searching for the settings file to check the retry configuration.</span><span class="thinking-open-label">thinking</span></summary>
+            <div class="thinking-body">I want to look into the pi settings and rho extensions, so I'm searching for the settings file to check the retry configuration.
+
+The settings live under ~/.pi/agent. I should read settings.json first, then look at whether a per-package override exists.</div>
+          </details>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="divider">earlier work: chip styling &amp; spacing</div>
+
+  <div class="narrow">
   <div class="section-label">before</div>
   <div class="before">
     <div class="msg assistant">Same set in the real codebase, independent failures.</div>
@@ -138,7 +538,7 @@
       <summary>
         <span class="event-chips">
           <button type="button" class="event-chip ok" title="bash" aria-label="bash">$</button>
-          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#128161;</button>
+          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#129320;</button>
         </span>
       </summary>
     </details>
@@ -153,12 +553,27 @@
       <summary>
         <span class="event-chips">
           <button type="button" class="event-chip ok" title="bash" aria-label="bash">$</button>
-          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#128161;</button>
+          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#129320;</button>
         </span>
       </summary>
     </details>
     <div class="msg assistant">The real cause is environmental.</div>
     <div class="msg bash">&#10003; <strong>bash</strong> cd ~/github</div>
+  </div>
+
+  <div class="section-label">after &mdash; states: gray ok, red failed, yellow running</div>
+  <div class="after">
+    <details class="event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash (done, ok)">$</button>
+          <button type="button" class="event-chip ok" title="read (done, ok)">&#128065;&#65039;</button>
+          <button type="button" class="event-chip fail" title="web_search (done, failed)">&#128269;</button>
+          <button type="button" class="event-chip ok" title="edit (done, ok)">&#9999;&#65039;</button>
+          <button type="button" class="event-chip running" title="bash (in progress)">$</button>
+        </span>
+      </summary>
+    </details>
   </div>
 
   <div class="section-label">after &mdash; longer run</div>
@@ -167,17 +582,278 @@
       <summary>
         <span class="event-chips">
           <button type="button" class="event-chip ok" title="bash">$</button>
-          <button type="button" class="event-chip neutral" title="thinking">&#128161;</button>
+          <button type="button" class="event-chip ok" title="thinking">&#129320;</button>
           <button type="button" class="event-chip ok" title="read">&#128065;&#65039;</button>
           <button type="button" class="event-chip ok" title="edit">&#9999;&#65039;</button>
           <button type="button" class="event-chip fail" title="web_search">&#128269;</button>
           <button type="button" class="event-chip ok" title="write">&#9999;&#65039;</button>
-          <button type="button" class="event-chip neutral" title="default">&#128295;</button>
+          <button type="button" class="event-chip running" title="default (in progress)">&#128295;</button>
         </span>
       </summary>
     </details>
   </div>
 
+  <div class="section-label">spacing: before (current, per-item margin 0 0 4px)</div>
+  <div class="after chat">
+    <article class="msg assistant">Same set in the real codebase, independent failures.</article>
+    <span class="scroll-marker"></span>
+    <details class="msg event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash">$</button>
+          <button type="button" class="event-chip neutral" title="thinking">&#129320;</button>
+        </span>
+      </summary>
+    </details>
+    <span class="scroll-marker"></span>
+    <article class="msg assistant">The real cause is environmental.</article>
+    <article class="msg assistant">Want me to keep going?</article>
+    <article class="msg bash">&#10003; <strong>bash</strong> cd ~/github</article>
+  </div>
+
+  <div class="section-label">spacing: after (container owl rule, --pi-block-gap: 14px)</div>
+  <div class="after chat spaced">
+    <article class="msg assistant">Same set in the real codebase, independent failures.</article>
+    <span class="scroll-marker"></span>
+    <details class="msg event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash">$</button>
+          <button type="button" class="event-chip neutral" title="thinking">&#129320;</button>
+        </span>
+      </summary>
+    </details>
+    <span class="scroll-marker"></span>
+    <article class="msg assistant">The real cause is environmental.</article>
+    <article class="msg assistant">Want me to keep going?</article>
+    <article class="msg bash">&#10003; <strong>bash</strong> cd ~/github</article>
+  </div>
+
+  </div>
+
 </div>
+
+<script>
+  const EL = '\u22ef'; // midline horizontal ellipsis
+
+  // ==== single global size knob for every live chip ====
+  const LC_WIDTH = 250;                       // chip width cap, px
+  const LC_ICON = 26, LC_RULE = 1, LC_PAD = 16; // icon box + divider + text padding
+  const LC_AVAIL = LC_WIDTH - LC_ICON - LC_RULE - LC_PAD; // px left for the RHS text
+  document.documentElement.style.setProperty('--lc-width', LC_WIDTH + 'px');
+  document.documentElement.style.setProperty('--lc-textw', LC_AVAIL + 'px');
+
+  // measure real rendered width so truncation is width-driven, not char-count-driven
+  const FONTS = {
+    mono: '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    prose: '12px system-ui, sans-serif',
+    // must match the .lc-text.code CSS rule so truncation measures the real font
+    code: '11px "Iosevka Term", "SF Mono", "PragmataPro Mono", "Roboto Mono", Menlo, ui-monospace, monospace',
+  };
+  const _cvs = document.createElement('canvas').getContext('2d');
+  const measure = (s, font) => { _cvs.font = font; return _cvs.measureText(s).width; };
+  // per-char width of the code font (monospace): lets us sanity-check density
+  const CODE_CH = measure('0'.repeat(50), FONTS.code) / 50;
+  console.log('code font px/char:', CODE_CH.toFixed(2), '-> chars in', LC_AVAIL + 'px:', Math.floor(LC_AVAIL / CODE_CH));
+
+  const midTrunc = (s, n) => {
+    if (s.length <= n) return s;
+    const k = n - 1, h = Math.ceil(k * 0.6), t = k - h;
+    return s.slice(0, h) + EL + s.slice(s.length - t);
+  };
+
+  // widest mid-truncated form of s that fits px
+  function fitMid(s, font, px = LC_AVAIL) {
+    if (measure(s, font) <= px) return s;
+    let lo = 1, hi = s.length, best = EL;
+    while (lo <= hi) { const n = (lo + hi) >> 1; const cand = midTrunc(s, n); if (measure(cand, font) <= px) { best = cand; lo = n + 1; } else hi = n - 1; }
+    return best;
+  }
+  // longest trailing slice that fits px, no ellipsis (thinking ticker)
+  function fitTail(s, font, px = LC_AVAIL) {
+    const t = s.replace(/\s+/g, ' ').trim();
+    if (measure(t, font) <= px) return t;
+    let lo = 0, hi = t.length, best = '';
+    while (lo <= hi) { const k = (lo + hi) >> 1; const cand = t.slice(t.length - k); if (measure(cand, font) <= px) { best = cand; lo = k + 1; } else hi = k - 1; }
+    return best;
+  }
+  // basename, mid-truncated to fit px
+  const fitFile = (path, font, px = LC_AVAIL) => fitMid(path.split('/').pop(), font, px);
+  // plain text: elide on the right with a trailing ellipsis, no center dots
+  function fitRight(s, font, px = LC_AVAIL) {
+    const t = s.replace(/\s+/g, ' ').trim();
+    if (measure(t, font) <= px) return t;
+    const ell = '\u2026';
+    let lo = 0, hi = t.length, best = ell;
+    while (lo <= hi) { const k = (lo + hi) >> 1; const cand = t.slice(0, k) + ell; if (measure(cand, font) <= px) { best = cand; lo = k + 1; } else hi = k - 1; }
+    return best;
+  }
+
+  // a redirect operand keeps a leading marker when it had a directory
+  function redirTarget(tok) {
+    const f = tok.split('/').pop();
+    return tok.includes('/') ? EL + '/' + f : f;
+  }
+
+  const cmdBase = tok => tok.split('/').pop();
+  const OP = /^(\|\||&&|;|\||<|>>|>)$/;
+
+  // summarize a bash command line: keep command names + operators, drop args
+  function summarizeBash(cmd) {
+    const parts = cmd.trim().split(/\s*(\|\||&&|;|\||<|>>|>)\s*/).filter(x => x !== '');
+    const out = [];
+    for (const p of parts) {
+      if (OP.test(p)) { out.push(p); continue; }
+      const tok = p.trim().split(/\s+/)[0];
+      if (!tok) continue;
+      const prev = out[out.length - 1];
+      out.push((prev === '<' || prev === '>' || prev === '>>') ? redirTarget(tok) : cmdBase(tok));
+    }
+    return out.join(' ').replace(/ ; /g, '; ');
+  }
+
+  // language-agnostic (ctx_execute runs any language): strip common comments,
+  // flatten whitespace, collapse long inner bodies
+  function summarizeCode(code) {
+    let s = code.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)#.*$/gm, '$1');
+    s = s.replace(/\s+/g, ' ').trim();
+    for (let pass = 0; pass < 6 && s.length > 40; pass++) {
+      let r = s.replace(/\{[^{}]{6,}\}/, '{' + EL + '}');
+      if (r === s) r = s.replace(/\([^()]{10,}\)/, '(' + EL + ')');
+      if (r === s) break;
+      s = r;
+    }
+    return s;
+  }
+
+  function prettify(tool) {
+    const i = tool.indexOf('_');
+    const rest = i < 0 ? tool : tool.slice(i + 1);
+    return rest.replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/\s+/g, ' ').trim();
+  }
+
+  // icon rule keys, most specific wins:
+  //   "tool"            exact tool name
+  //   "prefix_"         prefix rule (key ends with _), matches any tool with that prefix
+  //   "tool?arg=value"  literal argument match: fires only when arguments[arg] === value
+  // values: plain emoji, or "svg:<name>" -> icons/<name>.svg. an "svg:lang-*" logo
+  // renders on a white badge tile (see .lc-badge) so mono/dark marks stay legible.
+  const ICONS = {
+    default: '\ud83d\udd27', thinking: '\ud83e\udd28', bash: '$', edit: '\u270f\ufe0f', write: '\u270f\ufe0f',
+    read: '\ud83d\udc41\ufe0f', web_search: '\ud83c\udf10', get_search_content: '\ud83d\udd0d',
+    ctx_execute: '\ud83d\udd27', ctx_execute_file: '\ud83d\udd27',
+    'safari_': 'svg:safari', 'chrome_': 'svg:chrome', 'wolfram_': 'svg:wolfram',
+  };
+  // literal argument matches, e.g. "ctx_execute?language=python": "svg:lang-python"
+  for (const lang of ['javascript', 'typescript', 'python', 'shell', 'ruby', 'go', 'rust', 'php', 'perl', 'r', 'elixir', 'csharp']) {
+    ICONS['ctx_execute?language=' + lang] = 'svg:lang-' + lang;
+    ICONS['ctx_execute_file?language=' + lang] = 'svg:lang-' + lang;
+  }
+
+  // logos that are a single dark colour and would vanish on the dark chip:
+  // render them via a mask tinted to a legible brand-ish colour instead
+  const TINT = { 'lang-rust': '#f0863b', 'lang-perl': '#9aa7d8' };
+
+  const parseIcon = v => v.startsWith('svg:') ? { kind: 'svg', name: v.slice(4) } : { kind: 'emoji', glyph: v };
+
+  function parseKey(key) {
+    const q = key.indexOf('?');
+    if (q < 0) return { tool: key, prefix: key.endsWith('_'), arg: null };
+    const tool = key.slice(0, q), eq = key.indexOf('=', q);
+    return { tool, prefix: tool.endsWith('_'), arg: { name: key.slice(q + 1, eq), value: key.slice(eq + 1) } };
+  }
+  function ruleMatches(rule, tool, args) {
+    const toolOk = rule.prefix ? tool.startsWith(rule.tool) : tool === rule.tool;
+    if (!toolOk) return false;
+    if (rule.arg) return args != null && String(args[rule.arg.name]) === rule.arg.value;
+    return true;
+  }
+  function resolveIcon(tool, args) {
+    let best = null, bestScore = -1;
+    for (const key in ICONS) {
+      const rule = parseKey(key);
+      if (!ruleMatches(rule, tool, args)) continue;
+      // arg match beats plain tool; exact tool beats prefix; longer prefix beats shorter
+      const score = (rule.arg ? 100 : 0) + (rule.prefix ? rule.tool.length : 50);
+      if (score > bestScore) { bestScore = score; best = ICONS[key]; }
+    }
+    return parseIcon(best != null ? best : ICONS.default);
+  }
+
+  const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function iconHtml(icon) {
+    if (icon.kind === 'emoji') return `<span class="lc-icon">${icon.glyph}</span>`;
+    const tint = TINT[icon.name];
+    if (tint) return `<span class="lc-icon"><i class="lc-tint" style="--mask:url(icons/${icon.name}.svg); --tint:${tint}"></i></span>`;
+    return `<span class="lc-icon"><img src="icons/${icon.name}.svg" alt=""></span>`;
+  }
+
+  function chipHtml(ev) {
+    // the icon can depend on an argument value (e.g. ctx_execute's language)
+    const icon = resolveIcon(ev.tool, ev.args || null);
+    let rhs = '', cls = 'prose', extra = '';
+    switch (ev.kind) {
+      case 'bash': rhs = escapeHtml(fitMid(summarizeBash(ev.command), FONTS.mono)); cls = 'mono'; break;
+      case 'file': rhs = escapeHtml(fitFile(ev.path, FONTS.mono)); cls = 'mono'; break;
+      case 'thinking': rhs = escapeHtml(fitTail(ev.text, FONTS.prose)); cls = 'prose'; extra = ' thinking'; break;
+      case 'search': rhs = escapeHtml(fitRight(ev.query, FONTS.prose)); cls = 'prose'; break;
+      case 'code': rhs = escapeHtml(fitMid(summarizeCode(ev.code), FONTS.code)); cls = 'code'; break;
+      case 'pic': rhs = '\ud83d\udcf7'; cls = 'iconcell'; break;
+      case 'subtool': rhs = escapeHtml(fitRight(prettify(ev.tool), FONTS.prose)); cls = 'prose'; break;
+    }
+    return `<span class="live-chip${extra}">${iconHtml(icon)}<span class="lc-rule"></span><span class="lc-text ${cls}">${rhs}</span></span>`;
+  }
+
+  const srcOf = ev => ev.command || ev.path || ev.text || ev.query || ev.code || ev.tool || '';
+
+  const SAMPLES = [
+    { label: 'bash (pipe)', tool: 'bash', kind: 'bash', command: 'echo hi | nc host 22 | grep OK' },
+    { label: 'bash (redirect)', tool: 'bash', kind: 'bash', command: 'ssh user@host < /Users/tali/foo.txt' },
+    { label: 'bash (sequence)', tool: 'bash', kind: 'bash', command: 'echo start; ls -la ~/dev; find . -name "*.ts"' },
+    { label: 'edit', tool: 'edit', kind: 'file', path: '/Users/tali/github/pi-web/src/client/src/components/ToolExecutionView.ts' },
+    { label: 'read', tool: 'read', kind: 'file', path: '/Users/tali/.pi/agent/settings.json' },
+    { label: 'edit (long name)', tool: 'edit', kind: 'file', path: '/Users/tali/x/sessionNotificationController.integration.test.ts' },
+    { label: 'thinking', tool: 'thinking', kind: 'thinking', text: 'The settings live under ~/.pi/agent, so I should read settings.json first and then check for a per-package override.' },
+    { label: 'web_search', tool: 'web_search', kind: 'search', query: 'Safari MCP server safaridriver WebDriver model context protocol' },
+
+    { label: 'safari_evaluate_javascript', tool: 'safari_evaluate_javascript', kind: 'code', code: 'const els = document.querySelectorAll(".item"); return [...els].map(e => e.textContent.trim()).filter(Boolean);' },
+    ...Object.entries({
+      javascript: 'const files = fs.readdirSync("src").filter(f => f.endsWith(".ts"));',
+      typescript: 'const total: number = items.reduce((a, b) => a + b.size, 0);',
+      python: 'files = [f for f in os.listdir("src") if f.endswith(".py")]',
+      shell: 'for f in *.log; do grep -c ERROR "$f"; done',
+      ruby: 'files = Dir.glob("**/*.rb").select { |f| File.size(f) > 0 }',
+      go: 'files, _ := filepath.Glob("*.go"); fmt.Println(len(files))',
+      rust: 'let n = fs::read_dir("src")?.filter(|e| e.is_ok()).count();',
+      php: '$files = array_filter(scandir("src"), fn($f) => str_ends_with($f, ".php"));',
+      perl: 'my @files = grep { /\\.pl$/ } readdir($dh);',
+      r: 'files <- list.files("src", pattern = "\\\\.R$"); length(files)',
+      elixir: 'files = Path.wildcard("src/**/*.ex") |> Enum.count()',
+      csharp: 'var files = Directory.GetFiles("src", "*.cs").Length;',
+    }).map(([lang, code]) => ({ label: 'ctx_execute (' + lang + ')', tool: 'ctx_execute', kind: 'code', args: { language: lang }, code })),
+
+    { label: 'safari_screenshot', tool: 'safari_screenshot', kind: 'pic' },
+    { label: 'chrome_take_screenshot', tool: 'chrome_take_screenshot', kind: 'pic' },
+    { label: 'wolfram_Show', tool: 'wolfram_Show', kind: 'pic' },
+
+    { label: 'safari_list_tabs', tool: 'safari_list_tabs', kind: 'subtool' },
+    { label: 'chrome_navigate_page', tool: 'chrome_navigate_page', kind: 'subtool' },
+    { label: 'wolfram_WolframLanguageEvaluator', tool: 'wolfram_WolframLanguageEvaluator', kind: 'code', code: 'Plot[Sin[x]/x, {x, -10, 10}, PlotRange -> All]' },
+  ];
+
+  function render() {
+    const root = document.getElementById('live-chips');
+    if (!root) return;
+    root.innerHTML = '';
+    for (const ev of SAMPLES) {
+      const row = document.createElement('div');
+      row.className = 'lc-row';
+      row.innerHTML = `<span class="lc-tag">${escapeHtml(ev.label || ev.tool)}</span>${chipHtml(ev)}<code class="lc-src">${escapeHtml(String(srcOf(ev)))}</code>`;
+      root.appendChild(row);
+    }
+  }
+  render();
+</script>
 </body>
 </html>

@@ -13,6 +13,7 @@ import { machineSessionKey } from "../machineKeys";
 import { detectPromptCompletionTrigger, fileCompletionInsertText, modelCompletionChoices, type PromptCompletionTrigger } from "../promptCompletions";
 import { clearDraft, loadDraft, saveDraft } from "../promptDraftStorage";
 import { clearStagedAttachments, loadStagedAttachments, saveStagedAttachments, type PendingAttachment } from "../promptAttachmentStaging";
+import { clearDraftAttachments, loadQueue, saveQueue, type QueuedDraft } from "../promptQueueStorage";
 import { loadAttachmentDelivery } from "../attachmentPreferences";
 import { createMobilePromptEnterMedia, readPromptEnterPreference, shouldSendPromptOnEnterShortcut, shouldUsePromptEnterShiftShortcut } from "../promptEnterBehavior";
 import { promptEditorStyles, type CompletionItem } from "./shared";
@@ -52,6 +53,10 @@ export class PromptEditor extends LitElement {
   @state() private attachments: readonly PendingAttachment[] = [];
   @state() private attachmentDelivery: PromptAttachmentDelivery = loadAttachmentDelivery();
   @state() private attachmentError: string | undefined = undefined;
+  @state() private queue: QueuedDraft[] = [];
+  @state() private editingId: string | undefined = undefined;
+  private draftSeq = 0;
+  private drainGuard = false;
   private attachmentSeq = 0;
   private requestVersion = 0;
   private editor: EditorView | undefined;
@@ -66,12 +71,24 @@ export class PromptEditor extends LitElement {
     const previousMachineId = changed.has("machineId") ? changed.get("machineId") : this.machineId;
     const previousKey = draftStorageKey(previousMachineId, previousSessionId);
     if (previousKey !== undefined) {
+      if (this.editingId !== undefined) {
+        // The composer is showing a queued draft, not the live draft. Commit the
+        // edit back into the queue and restore the live draft before persisting.
+        this.writeComposerIntoDraft(this.editingId);
+        this.editingId = undefined;
+        this.draft = loadDraft(previousKey);
+        this.attachments = loadStagedAttachments(previousKey);
+      }
       saveDraft(previousKey, this.draft);
       saveStagedAttachments(previousKey, this.attachments);
+      saveQueue(previousKey, this.queue);
     }
     const currentKey = draftStorageKey(this.machineId, this.sessionId);
     this.draft = currentKey !== undefined ? loadDraft(currentKey) : "";
     this.attachments = currentKey !== undefined ? loadStagedAttachments(currentKey) : [];
+    this.queue = currentKey !== undefined ? loadQueue(currentKey) : [];
+    this.editingId = undefined;
+    this.drainGuard = false;
     this.attachmentError = undefined;
     this.currentInputMode = inputModeForDraft(this.draft);
     this.completions = [];
@@ -84,7 +101,10 @@ export class PromptEditor extends LitElement {
     // status field the template actually displays differs, so streaming does not
     // disturb the editor DOM (and any in-progress touch gesture survives).
     if (changed.has("status") && changed.size === 1) {
-      return !sessionStatusRenderEqual(changed.get("status"), this.status);
+      const previous = changed.get("status");
+      // While a queue is pending, let the drainer react to busy<->idle flips.
+      if (this.queue.length > 0 && statusBusy(previous) !== statusBusy(this.status)) return true;
+      return !sessionStatusRenderEqual(previous, this.status);
     }
     return true;
   }
@@ -96,6 +116,7 @@ export class PromptEditor extends LitElement {
   protected override updated(changed: PropertyValues) {
     if (changed.has("disabled")) this.updateEditorDisabledState();
     if (changed.has("sessionId") || changed.has("machineId")) this.syncEditorDoc();
+    this.maybeDrainQueue();
   }
 
   override disconnectedCallback(): void {
@@ -107,10 +128,12 @@ export class PromptEditor extends LitElement {
   override render() {
     const shellInputMode = this.currentInputMode.kind === "shell" ? this.currentInputMode : undefined;
     const shellMode = shellInputMode !== undefined;
-    const queuesInput = this.canSteer || this.isCompacting;
+    const editing = this.editingId !== undefined;
+    const queuesInput = !editing && (this.isSessionBusy() || this.queue.length > 0);
     const busy = this.disabled || this.sending;
     return html`
       <footer class=${shellMode ? "shell-mode" : ""} @paste=${(event: ClipboardEvent) => { void this.handlePaste(event); }} @dragover=${(event: DragEvent) => { this.handleDragOver(event); }} @drop=${(event: DragEvent) => { void this.handleDrop(event); }}>
+        ${this.queue.length > 0 ? html`<div class="queue-tongues" role="list">${this.queue.map((draft, index) => html`<button type="button" role="listitem" class=${`queue-tongue${this.editingId === draft.id ? " active" : ""}`} title=${draft.text.trim() === "" ? "Empty draft" : draft.text.trim()} aria-label=${`Queued message ${String(index + 1)}`} aria-pressed=${String(this.editingId === draft.id)} @click=${() => { this.selectDraft(draft.id); }}>${String(index + 1)}</button>`)}</div>` : null}
         <div class="editor-wrap">
           <div class=${`markdown-editor${this.disabled ? " markdown-editor-disabled" : ""}`} aria-label="Message pi" aria-disabled=${this.disabled ? "true" : "false"}></div>
           <input class="attachment-input" type="file" multiple hidden @change=${(event: Event) => { void this.handleFileInput(event); }} />
@@ -121,9 +144,10 @@ export class PromptEditor extends LitElement {
             ${this.renderAttachments()}
             <div class="buttons">
               <button class="editor-attach icon-button" ?disabled=${busy} title="Attach files" aria-label="Attach files" @click=${() => { this.attachmentInput?.click(); }}>${renderAttachIcon()}</button>
-              <button class="icon-button send-button" ?disabled=${busy} title=${queuesInput ? "Queue until the current activity finishes" : "Send message"} aria-label=${queuesInput ? "Queue message" : "Send message"} @click=${() => { this.send("followUp"); }}>${queuesInput ? renderQueueIcon() : renderSendIcon()}</button>
+              <button class="icon-button send-button" ?disabled=${busy} title=${editing ? "Save queued message" : queuesInput ? "Queue until the current activity finishes" : "Send message"} aria-label=${editing ? "Save queued message" : queuesInput ? "Queue message" : "Send message"} @click=${() => { this.send("followUp"); }}>${queuesInput ? renderQueueIcon() : renderSendIcon()}</button>
               ${this.canSteer && !this.isCompacting ? html`<button class="icon-button steer-button" ?disabled=${busy} title="Steer the current response before the next model call" aria-label="Steer current response" @click=${() => { this.send("steer"); }}>${renderSteerIcon()}</button>` : null}
               <button class="icon-button stop-button" ?disabled=${this.disabled || !this.canStop} title=${this.canStop ? "Stop current work and clear queued messages" : "Nothing running"} aria-label="Stop current work" @click=${() => this.onStop?.()}>${renderStopIcon()}</button>
+              ${editing ? html`<button class="icon-button unqueue-button" title="Delete this queued message" aria-label="Delete queued message" @click=${() => { this.deleteEditingDraft(); }}>\u2715</button>` : null}
             </div>
           </div>
       </footer>
@@ -296,8 +320,13 @@ export class PromptEditor extends LitElement {
 
   private updateDraft(value: string) {
     this.draft = value;
-    const key = draftStorageKey(this.machineId, this.sessionId);
-    if (key !== undefined) saveDraft(key, this.draft);
+    if (this.editingId !== undefined) {
+      this.writeComposerIntoDraft(this.editingId);
+      this.persistQueue();
+    } else {
+      const key = draftStorageKey(this.machineId, this.sessionId);
+      if (key !== undefined) saveDraft(key, this.draft);
+    }
     const nextInputMode = inputModeForDraft(this.draft);
     if (!inputModesEqual(nextInputMode, this.currentInputMode)) this.currentInputMode = nextInputMode;
     void this.refreshCompletions();
@@ -440,15 +469,139 @@ export class PromptEditor extends LitElement {
     if (this.disabled || this.sending) return;
     const text = this.draft.trim();
     const pending = this.attachments;
+    // Editing a queued draft: Enter saves the edits and resumes draining; an
+    // emptied draft is treated as a delete.
+    if (this.editingId !== undefined) {
+      if (text === "" && pending.length === 0) this.deleteEditingDraft();
+      else this.exitEditing();
+      return;
+    }
     if (text === "" && pending.length === 0) return;
-    const behavior = this.canSteer || this.isCompacting ? streamingBehavior : undefined;
+    const steer = (this.canSteer || this.isCompacting) ? streamingBehavior : undefined;
+    if (steer === "steer") {
+      const attachments = pending.length > 0 ? this.currentAttachments() : undefined;
+      const delivery = this.effectiveAttachmentDelivery();
+      this.resetComposer();
+      void this.onSend?.(text, "steer", attachments, attachments === undefined ? undefined : delivery);
+      return;
+    }
+    // Busy, or drafts already queued: hold this one client-side as a new draft.
+    if (this.isSessionBusy() || this.queue.length > 0) {
+      this.enqueueDraft(text, pending);
+      this.resetComposer();
+      return;
+    }
+    // Idle with an empty queue: submit immediately.
     const attachments = pending.length > 0 ? this.currentAttachments() : undefined;
     const delivery = this.effectiveAttachmentDelivery();
     this.resetComposer();
-    // Sending is owned by the controller (it drives the chat activity dock and,
-    // for folder mode, orchestrates the upload + reference rewrite), so this is
-    // fire-and-forget here.
-    void this.onSend?.(text, behavior, attachments, attachments === undefined ? undefined : delivery);
+    void this.onSend?.(text, undefined, attachments, attachments === undefined ? undefined : delivery);
+  }
+
+  private sessionKey(): string | undefined {
+    return draftStorageKey(this.machineId, this.sessionId);
+  }
+
+  private persistQueue(): void {
+    const key = this.sessionKey();
+    if (key !== undefined) saveQueue(key, this.queue);
+  }
+
+  private isSessionBusy(): boolean {
+    return this.sending || statusBusy(this.status);
+  }
+
+  private enqueueDraft(text: string, pending: readonly PendingAttachment[]): void {
+    const id = `draft-${String(Date.now())}-${String(++this.draftSeq)}`;
+    this.queue = [...this.queue, { id, text, delivery: this.effectiveAttachmentDelivery(), attachments: [...pending] }];
+    this.persistQueue();
+  }
+
+  private writeComposerIntoDraft(id: string): void {
+    this.queue = this.queue.map((draft) => (draft.id === id
+      ? { ...draft, text: this.draft, delivery: this.effectiveAttachmentDelivery(), attachments: [...this.attachments] }
+      : draft));
+  }
+
+  private loadDraftIntoComposer(draft: QueuedDraft): void {
+    this.draft = draft.text;
+    this.attachments = [...draft.attachments];
+    this.currentInputMode = inputModeForDraft(this.draft);
+    this.completions = [];
+    this.attachmentError = undefined;
+    this.syncEditorDoc();
+  }
+
+  private loadLiveDraft(): void {
+    const key = this.sessionKey();
+    this.draft = key !== undefined ? loadDraft(key) : "";
+    this.attachments = key !== undefined ? loadStagedAttachments(key) : [];
+    this.currentInputMode = inputModeForDraft(this.draft);
+    this.completions = [];
+    this.attachmentError = undefined;
+    this.syncEditorDoc();
+  }
+
+  private selectDraft(id: string): void {
+    if (this.editingId === id) { this.exitEditing(); return; }
+    if (this.editingId !== undefined) {
+      this.writeComposerIntoDraft(this.editingId);
+      this.persistQueue();
+    } else {
+      const key = this.sessionKey();
+      if (key !== undefined) {
+        saveDraft(key, this.draft);
+        saveStagedAttachments(key, this.attachments);
+      }
+    }
+    const draft = this.queue.find((entry) => entry.id === id);
+    if (draft === undefined) return;
+    this.editingId = id;
+    this.loadDraftIntoComposer(draft);
+  }
+
+  private exitEditing(): void {
+    if (this.editingId === undefined) return;
+    this.writeComposerIntoDraft(this.editingId);
+    this.persistQueue();
+    this.editingId = undefined;
+    this.loadLiveDraft();
+  }
+
+  private deleteEditingDraft(): void {
+    const id = this.editingId;
+    if (id === undefined) return;
+    const index = this.queue.findIndex((entry) => entry.id === id);
+    const key = this.sessionKey();
+    if (key !== undefined) clearDraftAttachments(key, id);
+    const remaining = this.queue.filter((entry) => entry.id !== id);
+    this.queue = remaining;
+    this.persistQueue();
+    const next = index === -1 ? undefined : remaining[index];
+    if (next !== undefined) {
+      this.editingId = next.id;
+      this.loadDraftIntoComposer(next);
+    } else {
+      this.editingId = undefined;
+      this.loadLiveDraft();
+    }
+  }
+
+  private maybeDrainQueue(): void {
+    if (this.editingId !== undefined) return; // paused while editing a draft
+    if (this.disabled) return;
+    if (this.queue.length === 0) { this.drainGuard = false; return; }
+    if (this.isSessionBusy()) { this.drainGuard = false; return; }
+    if (this.drainGuard) return; // one submit per idle window, until the agent turns busy again
+    const next = this.queue[0];
+    if (next === undefined) return;
+    this.queue = this.queue.slice(1);
+    this.persistQueue();
+    const key = this.sessionKey();
+    if (key !== undefined) clearDraftAttachments(key, next.id);
+    this.drainGuard = true;
+    const attachments = next.attachments.length > 0 ? next.attachments.map((attachment) => pendingToPromptAttachment(attachment)) : undefined;
+    void this.onSend?.(next.text, undefined, attachments, attachments === undefined ? undefined : next.delivery);
   }
 
   private resetComposer() {
@@ -475,6 +628,10 @@ export class PromptEditor extends LitElement {
 // cares about (canSteer/canStop/isCompacting/sending) is passed as a separate
 // property that Lit already diffs by value. Comparing just these fields lets us
 // ignore the per-token status churn that does not change anything on screen.
+function statusBusy(status: SessionStatus | undefined): boolean {
+  return status !== undefined && (status.isStreaming || status.isBashRunning || status.isCompacting || status.pendingMessageCount > 0);
+}
+
 function sessionStatusRenderEqual(a: SessionStatus | undefined, b: SessionStatus | undefined): boolean {
   if (a === b) return true;
   if (a === undefined || b === undefined) return false;

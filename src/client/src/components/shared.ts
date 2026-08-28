@@ -544,6 +544,11 @@ export const promptEditorStyles = css`
   .shell-mode .editor-wrap { border-color: var(--pi-success); box-shadow: 0 0 0 1px var(--pi-success-ring); }
   .controls { display: flex; align-items: flex-end; gap: 8px; }
   .buttons { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  .queue-tongues { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 4px; margin: 0 0 -8px 6px; }
+  .queue-tongue { flex: 0 0 auto; min-width: 24px; height: 22px; padding: 0 8px; border: 1px solid #7a5b1c; border-bottom: 0; border-radius: 6px 6px 0 0; background: #33240d; color: #f0d6a8; font: 12px system-ui, sans-serif; line-height: 20px; cursor: pointer; }
+  .queue-tongue:hover { background: #47320f; color: #ffe9c4; }
+  .queue-tongue.active { background: #5a3e12; color: #fff; border-color: var(--pi-accent-border); }
+  .unqueue-button { color: var(--pi-danger); font: 15px/1 system-ui, sans-serif; }
   .icon-button { flex: 0 0 auto; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0; }
   .icon-button .prompt-action-icon { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
   .icon-button .prompt-action-icon-filled { fill: currentColor; stroke: none; }

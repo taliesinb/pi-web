@@ -466,7 +466,6 @@ export class ChatView extends LitElement {
               return this.renderMessage(group.message, group.index);
             },
           )}
-          ${this.renderQueuedMessages()}
           ${this.renderSessionActivity()}
           ${this.renderOpenAsk()}
           ${this.renderExtensionDialogs()}
