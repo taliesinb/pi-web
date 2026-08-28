@@ -1,6 +1,8 @@
 import { LitElement, html } from "lit";
 import { customElement, property } from "lit/decorators.js";
-import type { SessionStatus } from "../api";
+import type { SessionActivity, SessionStatus } from "../api";
+import { activityStateLabel, isSessionActive } from "../../../shared/activity";
+import { thinkingLevelLabel } from "../../../shared/thinkingLevels";
 import { formatCost, formatTokenCount } from "../utils/format";
 import { renderSessionWarningIcon, statusBarStyles } from "./shared";
 
@@ -24,6 +26,10 @@ export class StatusBar extends LitElement {
   @property({ type: Number }) warningCount = 0;
   @property({ type: Boolean }) warningsExpanded = false;
   @property({ attribute: false }) onToggleWarnings?: () => void;
+  @property({ attribute: false }) activity?: SessionActivity;
+  @property({ type: Boolean }) isSendingPrompt = false;
+  @property({ attribute: false }) onSelectModel?: () => void;
+  @property({ attribute: false }) onSelectThinking?: () => void;
 
   private readonly handleToggleWarnings = (): void => {
     this.onToggleWarnings?.();
@@ -40,8 +46,14 @@ export class StatusBar extends LitElement {
       : "context unknown";
     const tokens = status.tokens;
     const warningControl = statusBarWarningControlContent(this.warningCount, this.warningsExpanded);
+    const active = this.isSendingPrompt || isSessionActive(status, this.activity);
+    const activityLabel = this.isSendingPrompt ? "Sending your message\u2026" : activityStateLabel(status, this.activity);
+    const modelProvider = status.model?.provider !== undefined && status.model.provider !== "" ? `${status.model.provider}/` : "";
+    const modelLabel = `${modelProvider}${status.model?.id ?? "no model"}`;
+    const effortLabel = thinkingLevelLabel(status.thinkingLevel);
     return html`
       <div class="bar">
+        ${activityLabel === undefined ? null : html`<span class=${active ? "activity active" : "activity"}>${activityLabel}</span>`}
         ${warningControl === undefined || this.onToggleWarnings === undefined ? null : html`
           <button
             type="button"
@@ -55,6 +67,8 @@ export class StatusBar extends LitElement {
             <span>${warningControl.countText}</span>
           </button>
         `}
+        <button class="selector" title="Select model" @click=${() => this.onSelectModel?.()}>${modelLabel}</button>
+        <button class="selector" title="Set thinking effort" @click=${() => this.onSelectThinking?.()}>${effortLabel} effort</button>
         <span>↑${formatTokenCount(tokens.input)}</span>
         <span>↓${formatTokenCount(tokens.output)}</span>
         <span class="context">${contextText}</span>

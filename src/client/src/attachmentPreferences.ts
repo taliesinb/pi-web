@@ -17,11 +17,3 @@ export function loadAttachmentDelivery(storage = browserStorage()): PromptAttach
     return "inline";
   }
 }
-
-export function saveAttachmentDelivery(mode: PromptAttachmentDelivery, storage = browserStorage()): void {
-  try {
-    storage?.setItem(storageKey, mode);
-  } catch {
-    // Ignore localStorage quota/privacy errors.
-  }
-}

@@ -15,7 +15,10 @@ export class ToolExecutionView extends LitElement {
   @property({ attribute: false }) execution: ToolExecutionPart | undefined;
   @state() private showFullDiff = false;
   @state() private copied = false;
-  @state() private diffOpen = true;
+  @state() private expanded = false;
+
+  /** Expand the details body; used when the event-chip row focuses this tool. */
+  expand(): void { this.expanded = true; }
 
   override render() {
     const execution = this.execution;
@@ -31,9 +34,20 @@ export class ToolExecutionView extends LitElement {
     const bodyText = visibleDiff === undefined ? execution.resultText : undefined;
     const target = toolTarget(execution, path);
 
+    const hasDetails = visibleDiff !== undefined || (bodyText !== undefined && bodyText !== "") || target !== undefined;
+    const expanded = this.expanded;
+    const toggle = () => { if (hasDetails) this.expanded = !this.expanded; };
+
     return html`
-      <section class=${`tool-card ${execution.status}`}>
-        <div class="tool-header">
+      <section class=${`tool-card ${execution.status}${expanded ? " expanded" : ""}`}>
+        <div
+          class=${hasDetails ? "tool-header toggles" : "tool-header"}
+          role=${hasDetails ? "button" : "presentation"}
+          tabindex=${hasDetails ? "0" : "-1"}
+          aria-expanded=${String(expanded)}
+          @click=${toggle}
+          @keydown=${(event: KeyboardEvent) => { if (hasDetails && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); toggle(); } }}
+        >
           <div class="tool-title">
             <span class="status-icon" aria-hidden="true">${statusIcon(execution.status)}</span>
             <strong>${execution.toolName}</strong>
@@ -42,13 +56,14 @@ export class ToolExecutionView extends LitElement {
           <div class="tool-meta">
             ${editCountLabel(execution) === undefined ? null : html`<span>${editCountLabel(execution)}</span>`}
             ${diffStats === undefined ? null : html`<span class="diff-stats"><b class="added">+${diffStats.added}</b><span>/</span><b class="removed">-${diffStats.removed}</b></span>`}
+            ${hasDetails ? html`<span class="disclosure" aria-hidden="true">${expanded ? "\u25be" : "\u25b8"}</span>` : null}
             <span class="status-label">${statusLabel(execution.status)}</span>
           </div>
         </div>
 
         ${previewMismatch ? html`<p class="notice">Applied diff differs from the preview.</p>` : null}
         ${errorText === undefined || errorText === "" ? null : html`<pre class="error-text">${errorText}</pre>`}
-        ${visibleDiff === undefined ? this.renderTextBody(bodyText, execution.status === "error", target) : this.renderDiffBody(visibleDiff, actualDiff === undefined ? "Preview diff" : "Applied diff", target)}
+        ${expanded && hasDetails ? (visibleDiff === undefined ? this.renderTextBody(bodyText, target) : this.renderDiffBody(visibleDiff, actualDiff === undefined ? "Preview diff" : "Applied diff", target)) : null}
       </section>
     `;
   }
@@ -69,11 +84,10 @@ export class ToolExecutionView extends LitElement {
     `;
   }
 
-  private renderTextBody(text: string | undefined, open: boolean, target: ToolTarget | undefined) {
+  private renderTextBody(text: string | undefined, target: ToolTarget | undefined) {
     if ((text === undefined || text === "") && target === undefined) return null;
     return html`
-      <details class="text-body" ?open=${open}>
-        <summary>Details</summary>
+      <div class="text-body">
         ${this.renderExpandedTarget(target)}
         ${text === undefined || text === "" ? null : html`
           <div class="detail-result">
@@ -81,7 +95,7 @@ export class ToolExecutionView extends LitElement {
             <pre>${text}</pre>
           </div>
         `}
-      </details>
+      </div>
     `;
   }
 
@@ -90,29 +104,20 @@ export class ToolExecutionView extends LitElement {
     const truncated = !this.showFullDiff && lines.length > MAX_COLLAPSED_DIFF_LINES;
     const visibleLines = truncated ? lines.slice(0, MAX_COLLAPSED_DIFF_LINES) : lines;
     return html`
-      <details class="diff-details" ?open=${this.diffOpen} @toggle=${(event: Event) => { this.onDiffToggle(event); }}>
-        <summary>
-          <span>${label}</span>
-          <small>${String(lines.length)} ${lines.length === 1 ? "line" : "lines"}</small>
-        </summary>
+      <div class="diff-details">
         ${this.renderExpandedTarget(target)}
         <div class="diff-toolbar">
-          <span>${truncated ? `Showing ${String(visibleLines.length)} of ${String(lines.length)} lines` : "Full diff"}</span>
-          <button type="button" @click=${() => { void this.copyDiff(diff); }}>${this.copied ? "Copied" : "Copy diff"}</button>
+          <span>${truncated ? `Showing ${String(visibleLines.length)} of ${String(lines.length)} lines` : label}</span>
+          <button type="button" @click=${(event: Event) => { event.stopPropagation(); void this.copyDiff(diff); }}>${this.copied ? "Copied" : "Copy diff"}</button>
         </div>
         <pre class="diff" aria-label=${label}><code class="diff-content">${visibleLines.map((line) => html`<span class=${diffLineClass(line)}>${line}</span>`)}</code></pre>
         ${truncated ? html`
-          <button class="show-more" type="button" @click=${() => { this.showFullDiff = true; }}>
+          <button class="show-more" type="button" @click=${(event: Event) => { event.stopPropagation(); this.showFullDiff = true; }}>
             Show all ${String(lines.length)} diff lines
           </button>
         ` : null}
-      </details>
+      </div>
     `;
-  }
-
-  private onDiffToggle(event: Event): void {
-    const details = event.currentTarget;
-    if (details instanceof HTMLDetailsElement) this.diffOpen = details.open;
   }
 
   private async copyDiff(diff: string): Promise<void> {
@@ -127,11 +132,14 @@ export class ToolExecutionView extends LitElement {
 
   static override styles = css`
     :host { display: block; width: 100%; max-width: 100%; min-width: 0; color: var(--pi-text); }
-    .tool-card { display: grid; gap: 8px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; border: 1px solid var(--pi-border); border-radius: 8px; background: var(--pi-bg); padding: 9px; color: var(--pi-text); }
+    .tool-card { display: grid; gap: 8px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; border: 1px solid var(--pi-border); border-radius: 3px; background: var(--pi-bg); padding: 9px; color: var(--pi-text); }
     .tool-card.running, .tool-card.pending { border-color: var(--pi-warning-border); background: var(--pi-warning-surface); }
     .tool-card.success { border-color: var(--pi-success-border); background: var(--pi-success-bg); }
     .tool-card.error { border-color: var(--pi-danger); background: color-mix(in srgb, var(--pi-danger) 10%, var(--pi-bg)); }
     .tool-header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+    .tool-header.toggles { cursor: pointer; }
+    .tool-header.toggles:focus-visible { outline: 1px solid var(--pi-accent); outline-offset: 2px; }
+    .disclosure { flex: 0 0 auto; color: var(--pi-dim); }
     .tool-title { flex: 1 1 auto; display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
     .status-icon { flex: 0 0 auto; color: var(--pi-muted); }
     strong { flex: 0 0 auto; color: var(--pi-text); }

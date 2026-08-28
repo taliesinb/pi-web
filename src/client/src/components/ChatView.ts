@@ -1,8 +1,9 @@
-import { LitElement, html } from "lit";
+import { LitElement, html, nothing } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ChatDisclosureController } from "../chatDisclosure";
-import { groupChatMessages, summarizeChatGroup, type ChatGroup } from "../chatGroups";
+import { groupChatMessages, type ChatGroup } from "../chatGroups";
+import { toolEmoji, thinkingEmoji } from "../toolIcons";
 import { writeClipboardText } from "../clipboard";
 import { capturePrependScrollAnchor, PREPEND_RESTORE_SETTLE_FRAMES, restorePrependScrollAnchor, type PrependScrollAnchor } from "../chatScrollAnchoring";
 import { shouldRequestEarlierMessages } from "../chatHistoryLoading";
@@ -33,7 +34,7 @@ import type { ExtensionDialogAnswerCallback, ExtensionDialogCancelCallback, Exte
 import { registerRenderedModal, type RenderedModalRegistration } from "./modalLayerRegistry";
 import "./ConversationMeter";
 import "./FormattedText";
-import "./ToolExecutionView";
+import { ToolExecutionView } from "./ToolExecutionView";
 
 const messageTimestampFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const notificationTimestampFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -131,6 +132,35 @@ export function chatMessageGroupClassName(defaultOpen: boolean): string {
 /** The disclosure summary label for an event group, distinguishing the live tail. */
 export function chatMessageGroupLabel(defaultOpen: boolean): string {
   return defaultOpen ? "live events" : "events";
+}
+
+/** The most recent non-empty line of streamed thinking text, for the collapsed preview. */
+export function thinkingPreviewLine(text: string): string {
+  const lines = text.split("\n").map((line) => line.trim()).filter((line) => line !== "");
+  return lines[lines.length - 1] ?? "thinking\u2026";
+}
+
+interface GroupEventChip {
+  key: string;
+  emoji: string;
+  status: "ok" | "fail" | "neutral";
+  title: string;
+}
+
+/** One icon chip per thinking/tool event in a past group, in temporal order. */
+export function groupEventChips(messages: ChatLine[], startIndex: number): GroupEventChip[] {
+  const chips: GroupEventChip[] = [];
+  messages.forEach((message, offset) => {
+    const absolute = startIndex + offset;
+    message.parts.forEach((part, partIndex) => {
+      const key = `${String(absolute)}:${String(partIndex)}`;
+      if (part.type === "thinking") { chips.push({ key, emoji: thinkingEmoji(), status: "neutral", title: "thinking" }); return; }
+      if (part.type === "toolExecution") { chips.push({ key, emoji: toolEmoji(part.toolName), status: part.status === "error" ? "fail" : part.status === "success" ? "ok" : "neutral", title: part.toolName }); return; }
+      if (part.type === "toolResult") { chips.push({ key, emoji: toolEmoji(part.toolName), status: part.isError ? "fail" : "ok", title: part.toolName }); return; }
+      if (part.type === "toolCall") { chips.push({ key, emoji: toolEmoji(part.toolName), status: "neutral", title: part.toolName }); return; }
+    });
+  });
+  return chips;
 }
 
 /** Whether a queued-message section shows the server clear-queue action. */
@@ -250,7 +280,15 @@ export class ChatView extends LitElement {
     if (this.pinnedToBottom) this.scrollToBottom();
     else this.lastClientHeight = this.chat?.clientHeight ?? 0;
   };
-  private readonly onImageLoad = (): void => {
+  private readonly onImageLoad = (event: Event): void => {
+    // Retina compensation: a screenshot captured at devicePixelRatio N has N device
+    // pixels per CSS pixel of its source. Rendered at intrinsic width it appears N times
+    // too large, so scale the displayed width down by the current devicePixelRatio.
+    const image = event.currentTarget;
+    if (image instanceof HTMLImageElement && image.naturalWidth > 0) {
+      const ratio = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+      image.style.width = `${String(image.naturalWidth / ratio)}px`;
+    }
     if (this.pinnedToBottom) this.scrollToBottom();
   };
   private readonly openImageZoom = (src: string, alt: string): void => {
@@ -343,7 +381,6 @@ export class ChatView extends LitElement {
       this.pendingNotificationFocus = undefined;
       this.retainedEmptyNotificationTrayTargetKey = undefined;
     }
-    if (changed.has("messages") || changed.has("pendingAsk") || changed.has("pendingDialogs") || changed.has("closedDialogs")) this.pinnedToBottom = this.pinnedToBottom && (this.didChatHeightChange() || this.isNearBottom());
   }
 
   protected override update(changed: Map<string, unknown>): void {
@@ -368,6 +405,7 @@ export class ChatView extends LitElement {
     if (changed.has("messages") || changed.has("hasMore") || changed.has("loadingMore")) this.requestLoadMoreIfNeeded();
     if (changed.has("notificationInbox") && this.pendingNotificationFocus !== undefined) this.focusPendingNotificationTarget();
     if (changed.has("zoomedImage")) this.syncImageZoomDialog();
+    this.applyPendingEventFocus();
   }
 
   private syncImageZoomDialog(): void {
@@ -417,7 +455,6 @@ export class ChatView extends LitElement {
       ${this.renderTopNotices()}
       ${this.renderNotificationLiveRegions()}
       <div class="chat-wrap">
-        ${this.renderConversationRail()}
         <div class="chat" @scroll=${() => { this.onScroll(); }} @wheel=${(event: WheelEvent) => { this.onWheel(event); }} @touchstart=${(event: TouchEvent) => { this.onTouchStart(event); }} @touchmove=${(event: TouchEvent) => { this.onTouchMove(event); }}>
           ${this.renderHistoryBoundary()}
           ${repeat(
@@ -434,7 +471,6 @@ export class ChatView extends LitElement {
           ${this.renderOpenAsk()}
           ${this.renderExtensionDialogs()}
         </div>
-        ${this.renderActivityDock()}
       </div>
       ${this.renderImageZoom()}
     `;
@@ -658,26 +694,6 @@ export class ChatView extends LitElement {
       || this.activity?.phase === "active";
   }
 
-  private renderActivityDock() {
-    if (this.isSendingPrompt) {
-      return html`
-        <div class="activity-dock active" aria-live="polite">
-          <span class="dot"></span>
-          <span class="activity-text">Sending your message…</span>
-        </div>
-      `;
-    }
-    const state = this.activityState();
-    if (state === undefined) return null;
-    const active = state !== "idle" || this.activity?.phase === "active";
-    return html`
-      <div class=${active ? "activity-dock active" : "activity-dock"} aria-live="polite">
-        <span class="dot"></span>
-        <span class="activity-text">${this.activityText(state)}</span>
-      </div>
-    `;
-  }
-
   private renderQueuedMessages() {
     const serverQueued = this.status?.queuedMessages ?? [];
     return html`${chatQueuedMessageSections(this.clientQueuedMessages, serverQueued).map((section) => this.renderQueuedMessageList(section))}`;
@@ -759,23 +775,6 @@ export class ChatView extends LitElement {
         ${this.pendingMessageCount > 0 ? html`<small>${this.pendingMessageCount} queued ${this.pendingMessageCount === 1 ? "message" : "messages"}</small>` : null}
       </aside>
     `;
-  }
-
-  private activityState(): string | undefined {
-    const status = this.status;
-    if (status === undefined) return this.activity?.label;
-    if (status.isCompacting) return "compacting";
-    if (status.isBashRunning) return "bash";
-    if (status.isStreaming) return "running";
-    if (status.pendingMessageCount > 0) return "queued";
-    return "idle";
-  }
-
-  private activityText(state: string): string {
-    const activity = this.activity;
-    if (activity === undefined) return state;
-    if (state !== "idle" && activity.phase === "idle") return state;
-    return activity.detail !== undefined && activity.detail !== "" ? `${activity.label}: ${activity.detail}` : activity.label;
   }
 
   private renderConversationRail() {
@@ -862,10 +861,7 @@ export class ChatView extends LitElement {
     return html`
       ${this.renderScrollMarker(this.groupScrollMarkerId(endIndex))}
       <details class=${chatMessageGroupClassName(defaultOpen)} data-index=${startIndex} data-scroll-anchor-id=${this.groupAnchorKey(startIndex)} ?open=${open} @toggle=${(event: Event) => { this.onGroupToggle(disclosureKey, event, defaultOpen); }}>
-        <summary>
-          <b class="label">${chatMessageGroupLabel(defaultOpen)}</b>
-          <span>${summarizeChatGroup(messages)}</span>
-        </summary>
+        <summary>${defaultOpen ? nothing : html`<span class="event-chips">${groupEventChips(messages, startIndex).map((chip) => html`<button type="button" class=${`event-chip ${chip.status}`} title=${chip.title} aria-label=${chip.title} @click=${(event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); this.focusGroupEvent(disclosureKey, defaultOpen, chip.key); }}>${chip.emoji}</button>`)}</span>`}</summary>
         ${open ? this.renderMessageGroupBody(messages, startIndex) : null}
       </details>
     `;
@@ -879,7 +875,7 @@ export class ChatView extends LitElement {
           return html`
             <section class=${toolOnly ? "group-msg tool-execution-shell" : `group-msg ${message.role}`} data-index=${startIndex + offset} data-scroll-anchor-id=${this.eventAnchorKey(startIndex + offset)}>
               ${toolOnly ? null : this.renderMessageHeader(message, `${String(startIndex)}:${String(offset)}`)}
-              ${message.parts.map((part) => this.renderPart(part, message))}
+              ${message.parts.map((part, partIndex) => this.renderPart(part, message, `${String(startIndex + offset)}:${String(partIndex)}`))}
             </section>
           `;
         })}
@@ -958,10 +954,15 @@ export class ChatView extends LitElement {
     return label;
   }
 
-  private renderPart(part: ChatPart, message?: ChatLine) {
+  private renderPart(part: ChatPart, message?: ChatLine, eventKey?: string) {
     if (part.type === "text" && message?.role === "bash") return html`<pre class="part shell-output">${part.text}</pre>`;
     if (part.type === "text") return html`<formatted-text class="part" .text=${part.text}></formatted-text>`;
-    if (part.type === "thinking") return html`<details class="part"><summary>thinking</summary><formatted-text .text=${part.text}></formatted-text></details>`;
+    if (part.type === "thinking") return html`
+      <details class="part thinking-block" data-event-key=${eventKey ?? nothing}>
+        <summary><span class="thinking-preview">${thinkingPreviewLine(part.text)}</span><span class="thinking-open-label">thinking</span></summary>
+        <formatted-text .text=${part.text}></formatted-text>
+      </details>
+    `;
     if (part.type === "skillInvocation") return html`
       <details class="part skill-invocation">
         <summary><b>[skill]</b> ${part.name}</summary>
@@ -986,10 +987,10 @@ export class ChatView extends LitElement {
       const { src, alt } = chatImagePartSource(part);
       return html`<img class="part chat-image" src=${src} alt=${alt} loading="lazy" role="button" tabindex="0" title="Click to enlarge" @load=${this.onImageLoad} @click=${() => { this.openImageZoom(src, alt); }} @keydown=${(event: KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.openImageZoom(src, alt); } }} />`;
     }
-    if (part.type === "toolCall") return html`<div class="part tool-line">▶ ${part.toolName}<span class="summary">${part.summary}</span></div>`;
-    if (part.type === "toolExecution") return html`<tool-execution-view class="part" .execution=${part}></tool-execution-view>`;
+    if (part.type === "toolCall") return html`<div class="part tool-line" data-event-key=${eventKey ?? nothing}>▶ ${part.toolName}<span class="summary">${part.summary}</span></div>`;
+    if (part.type === "toolExecution") return html`<tool-execution-view class="part" data-event-key=${eventKey ?? nothing} .execution=${part}></tool-execution-view>`;
     if (part.type === "toolResult") return html`
-      <details class="part" ?open=${part.isError}>
+      <details class="part" data-event-key=${eventKey ?? nothing} ?open=${part.isError}>
         <summary>${part.isError ? "✖" : "✓"} ${part.toolName} result</summary>
         <formatted-text .text=${part.text}></formatted-text>
       </details>
@@ -1001,6 +1002,25 @@ export class ChatView extends LitElement {
     const details = event.currentTarget;
     if (!(details instanceof HTMLDetailsElement)) return;
     if (this.disclosures.applyToggle(key, details.open, defaultOpen)) this.requestUpdate();
+  }
+
+  private pendingFocusEventKey: string | undefined;
+
+  private focusGroupEvent(disclosureKey: string, defaultOpen: boolean, eventKey: string): void {
+    this.disclosures.applyToggle(disclosureKey, true, defaultOpen);
+    this.pendingFocusEventKey = eventKey;
+    this.requestUpdate();
+  }
+
+  private applyPendingEventFocus(): void {
+    const key = this.pendingFocusEventKey;
+    if (key === undefined) return;
+    const target = this.renderRoot.querySelector<HTMLElement>(`[data-event-key="${key}"]`);
+    if (target === null) return;
+    if (target instanceof ToolExecutionView) target.expand();
+    else if (target instanceof HTMLDetailsElement) target.open = true;
+    target.scrollIntoView({ block: "center", behavior: "smooth" });
+    this.pendingFocusEventKey = undefined;
   }
 
   private onScroll() {

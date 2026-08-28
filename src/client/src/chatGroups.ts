@@ -50,8 +50,8 @@ export function summarizeChatGroup(messages: ChatLine[]): string {
     acc[message.role] = (acc[message.role] ?? 0) + 1;
     return acc;
   }, {});
-  const details = Object.entries(counts).map(([role, count]) => `${String(count)} ${role}`).join(" · ");
-  return `${String(messages.length)} ${messages.length === 1 ? "event" : "events"}${details !== "" ? ` · ${details}` : ""}`;
+  const roleLabel = (role: string): string => (role === "assistant" ? "thinking" : role);
+  return Object.entries(counts).map(([role, count]) => `${String(count)} ${roleLabel(role)}`).join(" · ");
 }
 
 function isToolImageMessage(message: ChatLine): boolean {
