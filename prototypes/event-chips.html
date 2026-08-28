@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>event chips: before / after</title>
+<style>
+  :root {
+    --pi-bg: #0d1117;
+    --pi-surface: #161b22;
+    --pi-border: #30363d;
+    --pi-text: #e6edf3;
+    --pi-muted: #8b949e;
+    --pi-dim: #6e7681;
+    --pi-accent: #58a6ff;
+    --pi-success: #3fb950;
+    --pi-success-bg: #0f1b12;
+    --pi-danger: #ff7b72;
+  }
+
+  html, body {
+    margin: 0;
+    background: var(--pi-bg);
+    color: var(--pi-text);
+    font: 14px system-ui, sans-serif;
+  }
+
+  .page { max-width: 340px; margin: 0 auto; padding: 24px 16px 80px; }
+
+  .section-label {
+    margin: 28px 0 10px;
+    color: var(--pi-dim);
+    font-size: 11px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+
+  /* ---- shared message-bubble context (copied from shared.ts) ---- */
+  .msg {
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    margin: 0 0 4px;
+    padding: 6px 10px;
+    border: 0;
+    border-radius: 3px;
+    background: var(--pi-surface);
+    overflow: visible;
+  }
+  .msg.assistant { background: #0f2038; color: #dce6fb; }
+  .msg.bash { border: 1px solid var(--pi-success); background: var(--pi-success-bg); padding: 6px 10px; }
+
+  details.event-group { padding: 0; border: 0; background: transparent; }
+  details.event-group > summary {
+    position: static;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 10px;
+    border: 0;
+    background: transparent;
+    color: var(--pi-muted);
+    list-style: none;
+    cursor: pointer;
+  }
+  details.event-group > summary::-webkit-details-marker { display: none; }
+
+  /* ================= BEFORE ================= */
+  /* single framed bar: the whole event-group carries the box background */
+  .before details.event-group { background: #17171c; border-radius: 3px; }
+  .before .event-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .before .event-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1.15;
+    cursor: pointer;
+  }
+  .before .event-chip.ok { border-bottom-color: var(--pi-success); }
+  .before .event-chip.fail { border-bottom-color: var(--pi-danger); }
+  .before .event-chip:hover, .before .event-chip:focus-visible {
+    border-bottom-color: var(--pi-accent);
+    outline: none;
+  }
+
+  /* ================= AFTER ================= */
+  /* no framed bar on the group; each icon is its own chip in a row */
+  .after details.event-group { background: transparent; }
+  .after .event-chips {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  .after .event-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid var(--pi-border);
+    border-radius: 6px;
+    background: #17171c;
+    color: inherit;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    transition: border-color .12s ease, background .12s ease;
+  }
+  .after .event-chip.ok { border-color: var(--pi-success); }
+  .after .event-chip.fail { border-color: var(--pi-danger); }
+  .after .event-chip:hover, .after .event-chip:focus-visible {
+    border-color: var(--pi-accent);
+    background: #1c1c24;
+    outline: none;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="section-label">before</div>
+  <div class="before">
+    <div class="msg assistant">Same set in the real codebase, independent failures.</div>
+    <details class="event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash" aria-label="bash">$</button>
+          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#128161;</button>
+        </span>
+      </summary>
+    </details>
+    <div class="msg assistant">The real cause is environmental.</div>
+    <div class="msg bash">&#10003; <strong>bash</strong> cd ~/github</div>
+  </div>
+
+  <div class="section-label">after</div>
+  <div class="after">
+    <div class="msg assistant">Same set in the real codebase, independent failures.</div>
+    <details class="event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash" aria-label="bash">$</button>
+          <button type="button" class="event-chip neutral" title="thinking" aria-label="thinking">&#128161;</button>
+        </span>
+      </summary>
+    </details>
+    <div class="msg assistant">The real cause is environmental.</div>
+    <div class="msg bash">&#10003; <strong>bash</strong> cd ~/github</div>
+  </div>
+
+  <div class="section-label">after &mdash; longer run</div>
+  <div class="after">
+    <details class="event-group">
+      <summary>
+        <span class="event-chips">
+          <button type="button" class="event-chip ok" title="bash">$</button>
+          <button type="button" class="event-chip neutral" title="thinking">&#128161;</button>
+          <button type="button" class="event-chip ok" title="read">&#128065;&#65039;</button>
+          <button type="button" class="event-chip ok" title="edit">&#9999;&#65039;</button>
+          <button type="button" class="event-chip fail" title="web_search">&#128269;</button>
+          <button type="button" class="event-chip ok" title="write">&#9999;&#65039;</button>
+          <button type="button" class="event-chip neutral" title="default">&#128295;</button>
+        </span>
+      </summary>
+    </details>
+  </div>
+
+</div>
+</body>
+</html>

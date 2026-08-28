@@ -1558,6 +1558,14 @@ export class PiWebApp extends LitElement {
   private panelLayoutActions(): AppAction[] {
     return [
       {
+        id: "app.layout.toggle-fullscreen",
+        title: "Toggle Fullscreen",
+        description: "Hide the navigation and workspace panels for a focused view",
+        group: "View",
+        shortcut: "mod+shift+m",
+        run: () => { this.panelCollapse.toggleFullscreen(); },
+      },
+      {
         id: "app.layout.reset-navigation-panel-size",
         title: "Reset Navigation Panel Size",
         description: "Restore the navigation panel to its default width",

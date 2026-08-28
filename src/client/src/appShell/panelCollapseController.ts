@@ -1,9 +1,20 @@
 import type { ReactiveController, ReactiveControllerHost } from "lit";
 import type { AppState } from "../appState";
 
+const FULLSCREEN_STORAGE_KEY = "pi-web:fullscreen";
+
+function readStoredFullscreen(): boolean {
+  try {
+    return globalThis.localStorage.getItem(FULLSCREEN_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export class PanelCollapseController implements ReactiveController {
   navigationPanelCollapsed = false;
   workspacePanelCollapsed = false;
+  fullscreen = readStoredFullscreen();
 
   hostConnected(): void {
     return;
@@ -20,6 +31,16 @@ export class PanelCollapseController implements ReactiveController {
 
   toggleWorkspacePanel(): void {
     this.workspacePanelCollapsed = !this.workspacePanelCollapsed;
+    this.host.requestUpdate();
+  }
+
+  toggleFullscreen(): void {
+    this.fullscreen = !this.fullscreen;
+    try {
+      globalThis.localStorage.setItem(FULLSCREEN_STORAGE_KEY, this.fullscreen ? "1" : "0");
+    } catch {
+      // Ignore storage write failures; the toggle still applies for this tab.
+    }
     this.host.requestUpdate();
   }
 
@@ -41,6 +62,7 @@ export class PanelCollapseController implements ReactiveController {
       mainViewClass(mainView),
       ...(this.navigationPanelCollapsed ? ["navigation-panel-collapsed"] : []),
       ...(this.workspacePanelCollapsed ? ["workspace-panel-collapsed"] : []),
+      ...(this.fullscreen ? ["fullscreen"] : []),
     ].join(" ");
   }
 }
