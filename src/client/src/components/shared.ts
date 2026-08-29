@@ -387,7 +387,7 @@ export const chatStyles = css`
   .msg.system { color: var(--pi-danger); }
   .msg.bash { border-color: var(--pi-success); background: var(--pi-success-bg); }
   .msg.skill { border-color: var(--pi-purple-border); background: var(--pi-purple-surface); }
-  .msg.event-group { padding: 0; border: 0; background: transparent; color: var(--pi-muted); }
+  .msg.event-group { padding: 2px 10px; border: 0; background: transparent; color: var(--pi-muted); }
   .msg.event-group.live { border: 0; background: transparent; }
   .msg.event-group.live > .group-body { padding: 0 0 0 16px; }
   .msg.event-group > summary { position: static; display: flex; align-items: center; gap: 8px; padding: 2px 10px; border: 0; background: transparent; color: var(--pi-muted); list-style: none; cursor: pointer; }
@@ -400,6 +400,20 @@ export const chatStyles = css`
   .event-chip .chip-glyph { display: inline-flex; line-height: 1; }
   .event-chip .chip-img { display: block; width: 15px; height: 15px; object-fit: contain; }
   .event-chip .chip-tinted { background-color: var(--chip-tint, #cfd3da); -webkit-mask: var(--chip-mask) center / contain no-repeat; mask: var(--chip-mask) center / contain no-repeat; }
+  .event-chip.selected { border-color: var(--pi-accent); }
+  /* live summary chip: the running rightmost event, wider, animated yellow frame */
+  .event-chip.live-summary { width: auto; max-width: 250px; height: 26px; padding: 0; border-color: #f2cc60; overflow: hidden; animation: event-chip-pulse 1.1s ease-in-out infinite; }
+  .event-chip.live-summary .lc-icon { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; }
+  .event-chip.live-summary .lc-rule { flex: 0 0 auto; width: 1px; align-self: stretch; background: #f2cc60; opacity: .5; }
+  .event-chip.live-summary .lc-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; line-height: 1; padding: 0 8px; white-space: nowrap; overflow: hidden; color: var(--pi-text); }
+  .event-chip.live-summary .lc-text.mono { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .event-chip.live-summary .lc-text.code { font: 11px "SF Mono", "Roboto Mono", ui-monospace, Menlo, monospace; color: #4ca964; }
+  .event-chip.live-summary .lc-text.prose { font: 12px system-ui, sans-serif; }
+  .event-chip.live-summary .lc-text.pic { justify-content: center; font-size: 15px; }
+  .event-chip.live-summary .lc-text.tail { display: block; text-align: right; line-height: 24px; }
+  @keyframes event-chip-pulse { 0%, 100% { border-color: #f2cc60; } 50% { border-color: var(--pi-warning, #d29922); } }
+  @media (prefers-reduced-motion: reduce) { .event-chip.live-summary { animation: none; } }
+  .group-detail { margin-top: 6px; }
   .msg.event-group.live > summary { display: none; }
   .msg.event-group > summary .label { display: none; }
   .group-body { padding: 0 12px 12px; }

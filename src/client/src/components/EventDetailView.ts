@@ -64,13 +64,6 @@ export class EventDetailView extends LitElement {
   @property({ attribute: false }) event: ChatPart | undefined;
   @state() private expandedSections = new Set<number>();
 
-  /** Expand every strip; used when the event-chip row focuses this event. */
-  expandAll(): void {
-    const event = this.event;
-    if (event === undefined) return;
-    this.expandedSections = new Set(eventSections(event).map((_section, index) => index));
-  }
-
   private statusClass(): string {
     return this.event === undefined ? "ok" : eventStatus(this.event);
   }

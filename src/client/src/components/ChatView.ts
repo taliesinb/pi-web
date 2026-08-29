@@ -34,7 +34,9 @@ import type { ExtensionDialogAnswerCallback, ExtensionDialogCancelCallback, Exte
 import { registerRenderedModal, type RenderedModalRegistration } from "./modalLayerRegistry";
 import "./ConversationMeter";
 import "./FormattedText";
-import { EventDetailView } from "./EventDetailView";
+import "./EventDetailView";
+import { renderToolIcon } from "./toolIconTemplate";
+import { fitLiveChipText, liveChipContent } from "../chatLiveChip";
 
 const messageTimestampFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const notificationTimestampFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -145,13 +147,7 @@ interface GroupEventChip {
   icon: ToolIcon;
   status: "ok" | "fail" | "neutral";
   title: string;
-}
-
-/** Render a resolved tool icon: emoji glyph, colour SVG, or tinted mono SVG. */
-function renderToolIcon(icon: ToolIcon) {
-  if (icon.kind === "emoji") return html`<span class="chip-glyph">${icon.glyph}</span>`;
-  if (icon.kind === "image") return html`<img class="chip-img" src=${icon.url} alt="" aria-hidden="true" />`;
-  return html`<i class="chip-img chip-tinted" style=${`--chip-mask:url(${icon.url}); --chip-tint:${icon.color}`} aria-hidden="true"></i>`;
+  part: ChatPart;
 }
 
 /** One icon chip per thinking/tool event in a past group, in temporal order. */
@@ -161,13 +157,24 @@ export function groupEventChips(messages: ChatLine[], startIndex: number): Group
     const absolute = startIndex + offset;
     message.parts.forEach((part, partIndex) => {
       const key = `${String(absolute)}:${String(partIndex)}`;
-      if (part.type === "thinking") { chips.push({ key, icon: thinkingIcon(), status: "neutral", title: "thinking" }); return; }
-      if (part.type === "toolExecution") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: part.status === "error" ? "fail" : part.status === "success" ? "ok" : "neutral", title: part.toolName }); return; }
-      if (part.type === "toolResult") { chips.push({ key, icon: resolveToolIcon(part.toolName), status: part.isError ? "fail" : "ok", title: part.toolName }); return; }
-      if (part.type === "toolCall") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: "neutral", title: part.toolName }); return; }
+      if (part.type === "thinking") { chips.push({ key, icon: thinkingIcon(), status: "neutral", title: "thinking", part }); return; }
+      if (part.type === "toolExecution") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: part.status === "error" ? "fail" : part.status === "success" ? "ok" : "neutral", title: part.toolName, part }); return; }
+      if (part.type === "toolResult") { chips.push({ key, icon: resolveToolIcon(part.toolName), status: part.isError ? "fail" : "ok", title: part.toolName, part }); return; }
+      if (part.type === "toolCall") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: "neutral", title: part.toolName, part }); return; }
     });
   });
   return chips;
+}
+
+/** The key of the running (in-progress) event, if any, preferring the rightmost. */
+function runningChipKey(chips: GroupEventChip[]): string | undefined {
+  for (let index = chips.length - 1; index >= 0; index--) {
+    const chip = chips[index];
+    if (chip === undefined) continue;
+    const part = chip.part;
+    if (part.type === "toolExecution" && (part.status === "running" || part.status === "pending")) return chip.key;
+  }
+  return undefined;
 }
 
 /** Whether a queued-message section shows the server clear-queue action. */
@@ -412,7 +419,6 @@ export class ChatView extends LitElement {
     if (changed.has("messages") || changed.has("hasMore") || changed.has("loadingMore")) this.requestLoadMoreIfNeeded();
     if (changed.has("notificationInbox") && this.pendingNotificationFocus !== undefined) this.focusPendingNotificationTarget();
     if (changed.has("zoomedImage")) this.syncImageZoomDialog();
-    this.applyPendingEventFocus();
   }
 
   private syncImageZoomDialog(): void {
@@ -861,32 +867,51 @@ export class ChatView extends LitElement {
     return message.parts.length > 0 && message.parts.every((part) => part.type === "askUserRecord");
   }
 
+  // A group renders as a persistent chip row: each event is a single-select tab
+  // that reveals its detail block below. In the live tail, the running rightmost
+  // event shows as a wide live summary chip.
   private renderMessageGroup(messages: ChatLine[], startIndex: number, endIndex: number, defaultOpen: boolean) {
-    const disclosureKey = this.groupDisclosureKey(startIndex, endIndex, defaultOpen);
-    const open = this.disclosures.isOpen(disclosureKey, defaultOpen);
+    const chips = groupEventChips(messages, startIndex);
+    const chipKeys = chips.map((chip) => chip.key);
+    const runningKey = defaultOpen ? runningChipKey(chips) : undefined;
+    const selectedKey = chips.find((chip) => this.disclosures.isOpen(chip.key, false))?.key;
     return html`
       ${this.renderScrollMarker(this.groupScrollMarkerId(endIndex))}
-      <details class=${chatMessageGroupClassName(defaultOpen)} data-index=${startIndex} data-scroll-anchor-id=${this.groupAnchorKey(startIndex)} ?open=${open} @toggle=${(event: Event) => { this.onGroupToggle(disclosureKey, event, defaultOpen); }}>
-        <summary>${defaultOpen ? nothing : html`<span class="event-chips">${groupEventChips(messages, startIndex).map((chip) => html`<button type="button" class=${`event-chip ${chip.status}`} title=${chip.title} aria-label=${chip.title} @click=${(event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); this.focusGroupEvent(disclosureKey, defaultOpen, chip.key); }}>${renderToolIcon(chip.icon)}</button>`)}</span>`}</summary>
-        ${open ? this.renderMessageGroupBody(messages, startIndex) : null}
-      </details>
+      <div class=${chatMessageGroupClassName(defaultOpen)} data-index=${startIndex} data-scroll-anchor-id=${this.groupAnchorKey(startIndex)}>
+        <div class="event-chips">
+          ${chips.map((chip) => chip.key === runningKey
+            ? this.renderLiveSummaryChip(chip, chipKeys, chip.key === selectedKey)
+            : this.renderEventChip(chip, chipKeys, chip.key === selectedKey))}
+        </div>
+        ${selectedKey === undefined ? nothing : html`<div class="group-detail">${this.renderSelectedEvent(chips, selectedKey)}</div>`}
+      </div>
     `;
   }
 
-  private renderMessageGroupBody(messages: ChatLine[], startIndex: number) {
-    return html`
-      <div class="group-body">
-        ${messages.map((message, offset) => {
-          const toolOnly = this.isToolExecutionOnlyMessage(message);
-          return html`
-            <section class=${toolOnly ? "group-msg tool-execution-shell" : `group-msg ${message.role}`} data-index=${startIndex + offset} data-scroll-anchor-id=${this.eventAnchorKey(startIndex + offset)}>
-              ${toolOnly ? null : this.renderMessageHeader(message, `${String(startIndex)}:${String(offset)}`)}
-              ${message.parts.map((part, partIndex) => this.renderPart(part, message, `${String(startIndex + offset)}:${String(partIndex)}`))}
-            </section>
-          `;
-        })}
-      </div>
-    `;
+  private renderEventChip(chip: GroupEventChip, chipKeys: string[], selected: boolean) {
+    return html`<button type="button" class=${`event-chip ${chip.status}${selected ? " selected" : ""}`} title=${chip.title} aria-label=${chip.title} aria-pressed=${String(selected)} @click=${() => { this.selectEvent(chipKeys, chip.key); }}>${renderToolIcon(chip.icon)}</button>`;
+  }
+
+  private renderLiveSummaryChip(chip: GroupEventChip, chipKeys: string[], selected: boolean) {
+    const content = liveChipContent(chip.part);
+    const text = fitLiveChipText(content);
+    return html`<button type="button" class=${`event-chip live-summary running${selected ? " selected" : ""}`} title=${chip.title} aria-label=${chip.title} aria-pressed=${String(selected)} @click=${() => { this.selectEvent(chipKeys, chip.key); }}><span class="lc-icon">${renderToolIcon(chip.icon)}</span><span class="lc-rule"></span><span class=${`lc-text ${content.style} ${content.mode}`}>${text}</span></button>`;
+  }
+
+  private renderSelectedEvent(chips: GroupEventChip[], key: string) {
+    const chip = chips.find((candidate) => candidate.key === key);
+    if (chip === undefined) return nothing;
+    return html`<event-detail-view class="part" data-event-key=${key} .event=${chip.part}></event-detail-view>`;
+  }
+
+  private selectEvent(chipKeys: string[], key: string): void {
+    const wasOpen = this.disclosures.isOpen(key, false);
+    let changed = false;
+    for (const chipKey of chipKeys) {
+      const target = !wasOpen && chipKey === key;
+      if (this.disclosures.applyToggle(chipKey, target, false)) changed = true;
+    }
+    if (changed) this.requestUpdate();
   }
 
   private renderScrollMarker(markerId: string) {
@@ -1002,31 +1027,6 @@ export class ChatView extends LitElement {
       </details>
     `;
     return null;
-  }
-
-  private onGroupToggle(key: string, event: Event, defaultOpen: boolean) {
-    const details = event.currentTarget;
-    if (!(details instanceof HTMLDetailsElement)) return;
-    if (this.disclosures.applyToggle(key, details.open, defaultOpen)) this.requestUpdate();
-  }
-
-  private pendingFocusEventKey: string | undefined;
-
-  private focusGroupEvent(disclosureKey: string, defaultOpen: boolean, eventKey: string): void {
-    this.disclosures.applyToggle(disclosureKey, true, defaultOpen);
-    this.pendingFocusEventKey = eventKey;
-    this.requestUpdate();
-  }
-
-  private applyPendingEventFocus(): void {
-    const key = this.pendingFocusEventKey;
-    if (key === undefined) return;
-    const target = this.renderRoot.querySelector<HTMLElement>(`[data-event-key="${key}"]`);
-    if (target === null) return;
-    if (target instanceof EventDetailView) target.expandAll();
-    else if (target instanceof HTMLDetailsElement) target.open = true;
-    target.scrollIntoView({ block: "center", behavior: "smooth" });
-    this.pendingFocusEventKey = undefined;
   }
 
   private onScroll() {
@@ -1366,10 +1366,6 @@ export class ChatView extends LitElement {
     });
   }
 
-  private groupDisclosureKey(startIndex: number, endIndex: number, defaultOpen: boolean): string {
-    return defaultOpen ? `${this.sessionId}:live:${String(startIndex)}` : `${this.sessionId}:${String(endIndex)}`;
-  }
-
   private messageAnchorKey(index: number): string {
     return chatMessageAnchorKey(index);
   }
@@ -1382,9 +1378,6 @@ export class ChatView extends LitElement {
     return chatGroupAnchorKey(startIndex);
   }
 
-  private eventAnchorKey(index: number): string {
-    return chatEventAnchorKey(index);
-  }
 
   private messageScrollMarkerId(index: number): string {
     return chatMessageAnchorKey(index);

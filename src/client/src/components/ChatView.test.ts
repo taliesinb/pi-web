@@ -20,6 +20,7 @@ import {
   chatSessionWarningRows,
 } from "./ChatView";
 import { templateEventHandlerAfterMarker, templateEventHandlerNearMarker } from "../templateInspection.testSupport";
+import { ChatDisclosureController } from "../chatDisclosure";
 
 describe("chatQueuedMessageSections", () => {
   it("labels client-side pending-start sends separately from server queued messages", () => {
@@ -286,68 +287,65 @@ describe("chat event-group content seams", () => {
   });
 });
 
-describe("ChatView event-group disclosure wiring", () => {
+describe("ChatView event-group chip selection", () => {
   const messages: ChatLine[] = [
     { role: "assistant", parts: [{ type: "toolCall", toolName: "read", summary: "inspect a file" }] },
     { role: "tool", parts: [{ type: "toolExecution", toolName: "read", summary: "inspect a file", status: "success", resultText: "large result" }] },
   ];
+  const keyA = "40:0"; // the toolCall chip (message index 40, part 0)
+  const keyB = "41:0"; // the toolExecution chip (message index 41, part 0)
 
-  it("defers a closed group body until it is opened", () => {
+  it("renders no detail block until a chip is selected", () => {
     const view = new ChatView();
     view.sessionId = "session-1";
-    const bodyCalls = observeGroupBodyRenders(view);
+    const detailKeys = observeSelectedEventRenders(view);
 
     renderMessageGroup(view, messages, 40, 41, false);
 
-    expect(bodyCalls).toEqual([]);
+    expect(detailKeys).toEqual([]);
   });
 
-  it("renders a live tail body by default", () => {
+  it("renders the selected event's detail after selecting its chip", () => {
     const view = new ChatView();
     view.sessionId = "session-1";
-    const bodyCalls = observeGroupBodyRenders(view);
+    const detailKeys = observeSelectedEventRenders(view);
 
-    renderMessageGroup(view, messages, 40, 41, true);
+    selectEvent(view, [keyA, keyB], keyB);
+    renderMessageGroup(view, messages, 40, 41, false);
 
-    expect(bodyCalls).toEqual([{ messages, startIndex: 40 }]);
+    expect(detailKeys).toEqual([keyB]);
   });
 
-  // Escape hatch: this case verifies the native `<details>` `@toggle` wiring,
-  // whose observable effect is that a re-render renders (or defers) the group
-  // body. No DOM environment is available for a real disclosure interaction, so
-  // handler extraction anchored to the stable `@toggle=` attribute marker plus
-  // an injected details-toggle event is proportionate.
-  it("renders the body after a toggle-open and removes it when closed again", () => {
+  it("keeps at most one detail open (single-select)", () => {
     const view = new ChatView();
     view.sessionId = "session-1";
-    const bodyCalls = observeGroupBodyRenders(view);
-    const initiallyClosed = renderMessageGroup(view, messages, 40, 41, false);
 
-    dispatchDetailsToggle(templateEventHandlerAfterMarker(initiallyClosed, "@toggle="), true);
-    renderMessageGroup(view, messages, 40, 41, false);
+    selectEvent(view, [keyA, keyB], keyA);
+    selectEvent(view, [keyA, keyB], keyB);
 
-    expect(bodyCalls).toEqual([{ messages, startIndex: 40 }]);
+    const disclosures = disclosureController(view);
+    expect(disclosures.isOpen(keyA, false)).toBe(false);
+    expect(disclosures.isOpen(keyB, false)).toBe(true);
+  });
 
-    bodyCalls.length = 0;
-    dispatchDetailsToggle(templateEventHandlerAfterMarker(initiallyClosed, "@toggle="), false);
-    renderMessageGroup(view, messages, 40, 41, false);
+  it("toggles a chip's detail closed when its chip is clicked again", () => {
+    const view = new ChatView();
+    view.sessionId = "session-1";
 
-    expect(bodyCalls).toEqual([]);
+    selectEvent(view, [keyA, keyB], keyA);
+    selectEvent(view, [keyA, keyB], keyA);
+
+    expect(disclosureController(view).isOpen(keyA, false)).toBe(false);
   });
 });
 
-interface GroupBodyRenderCall {
-  messages: ChatLine[];
-  startIndex: number;
-}
-
 type RenderQueuedMessages = (this: ChatView) => TemplateResult;
 type RenderMessageGroup = (this: ChatView, messages: ChatLine[], startIndex: number, endIndex: number, defaultOpen: boolean) => TemplateResult;
-type RenderMessageGroupBody = (this: ChatView, messages: ChatLine[], startIndex: number) => TemplateResult;
+type RenderSelectedEvent = (this: ChatView, chips: unknown, key: string) => unknown;
+type SelectEvent = (this: ChatView, chipKeys: string[], key: string) => void;
 type RenderWarnings = (this: ChatView) => TemplateResult | null;
 type RenderNotificationTray = (this: ChatView) => TemplateResult | null;
 type FocusPendingNotificationTarget = (this: ChatView) => void;
-type TemplateEventHandler = (event: Event) => void;
 
 function renderQueuedMessages(view: ChatView): TemplateResult {
   const method: unknown = Reflect.get(view, "renderQueuedMessages");
@@ -379,16 +377,28 @@ function focusPendingNotificationTarget(view: ChatView): void {
   method.call(view);
 }
 
-function observeGroupBodyRenders(view: ChatView): GroupBodyRenderCall[] {
-  const method: unknown = Reflect.get(view, "renderMessageGroupBody");
-  if (!isRenderMessageGroupBody(method)) throw new Error("ChatView.renderMessageGroupBody is not callable");
-  const calls: GroupBodyRenderCall[] = [];
-  const observed: RenderMessageGroupBody = function (messages, startIndex) {
-    calls.push({ messages, startIndex });
-    return method.call(this, messages, startIndex);
+function observeSelectedEventRenders(view: ChatView): string[] {
+  const method: unknown = Reflect.get(view, "renderSelectedEvent");
+  if (!isRenderSelectedEvent(method)) throw new Error("ChatView.renderSelectedEvent is not callable");
+  const keys: string[] = [];
+  const observed: RenderSelectedEvent = function (chips, key) {
+    keys.push(key);
+    return method.call(this, chips, key);
   };
-  if (!Reflect.set(view, "renderMessageGroupBody", observed)) throw new Error("Could not observe ChatView.renderMessageGroupBody");
-  return calls;
+  if (!Reflect.set(view, "renderSelectedEvent", observed)) throw new Error("Could not observe ChatView.renderSelectedEvent");
+  return keys;
+}
+
+function selectEvent(view: ChatView, chipKeys: string[], key: string): void {
+  const method: unknown = Reflect.get(view, "selectEvent");
+  if (!isSelectEvent(method)) throw new Error("ChatView.selectEvent is not callable");
+  method.call(view, chipKeys, key);
+}
+
+function disclosureController(view: ChatView): ChatDisclosureController {
+  const controller: unknown = Reflect.get(view, "disclosures");
+  if (!(controller instanceof ChatDisclosureController)) throw new Error("ChatView.disclosures is not a ChatDisclosureController");
+  return controller;
 }
 
 function isRenderQueuedMessages(value: unknown): value is RenderQueuedMessages {
@@ -399,7 +409,11 @@ function isRenderMessageGroup(value: unknown): value is RenderMessageGroup {
   return typeof value === "function";
 }
 
-function isRenderMessageGroupBody(value: unknown): value is RenderMessageGroupBody {
+function isRenderSelectedEvent(value: unknown): value is RenderSelectedEvent {
+  return typeof value === "function";
+}
+
+function isSelectEvent(value: unknown): value is SelectEvent {
   return typeof value === "function";
 }
 
@@ -415,24 +429,6 @@ function isFocusPendingNotificationTarget(value: unknown): value is FocusPending
   return typeof value === "function";
 }
 
-function dispatchDetailsToggle(handler: TemplateEventHandler, open: boolean): void {
-  const hadDetailsElement = Reflect.has(globalThis, "HTMLDetailsElement");
-  const previousDetailsElement = Reflect.get(globalThis, "HTMLDetailsElement");
-  class StubDetailsElement extends EventTarget {
-    constructor(readonly open: boolean) {
-      super();
-    }
-  }
-  Reflect.set(globalThis, "HTMLDetailsElement", StubDetailsElement);
-  try {
-    const details = new StubDetailsElement(open);
-    details.addEventListener("toggle", (event) => { handler(event); });
-    details.dispatchEvent(new Event("toggle"));
-  } finally {
-    if (hadDetailsElement) Reflect.set(globalThis, "HTMLDetailsElement", previousDetailsElement);
-    else Reflect.deleteProperty(globalThis, "HTMLDetailsElement");
-  }
-}
 
 function requireSection(section: ReturnType<typeof chatQueuedMessageSections>[number] | undefined): ReturnType<typeof chatQueuedMessageSections>[number] {
   if (section === undefined) throw new Error("expected a queued-message section");
