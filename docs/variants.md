@@ -57,6 +57,18 @@ npm run variant:serve second -- --copy-from preview       # branch one variant f
 
 Project-local state under `<project>/.pi-web/`, such as uploads and attachments, is not redirected: a variant writes those into the project itself, as production does.
 
+## Production alongside variants
+
+A variant runs the checkout live, so anything you edit while working on one restarts that variant. Production should therefore run a build rather than the sources, or every edit restarts it too.
+
+`pi-web install` writes service definitions pointing at the package that invoked it, which is normally the globally installed one, and `pi-web install --dev` runs the checkout's `dev:web` and `dev:client`, both of which watch. To run your own checkout as production services instead:
+
+```sh
+npm run prod:install
+```
+
+That builds, then installs the services from the build, so they run `dist/` with no watcher: `node <checkout>/dist/server/index.js`. Editing sources after that changes nothing until you run it again. Rebuilding while those services are up does replace the files they read, so rebuild deliberately rather than in a loop.
+
 ## Telling instances apart
 
 A variant serves its own manifest, icons and favicons, so a browser installs it as an app of its own. The name in the Dock is the mark plus the variant name, the tile colour comes from the variant's settings, and the browser tab carries the variant too. See [Installable app identity](config#installable-app-identity) for the underlying config keys.

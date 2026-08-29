@@ -52,6 +52,7 @@
     "pretest": "npm run build:app-icons",
     "build": "npm run clean && npm run build:app-icons && tsc -p tsconfig.build.json && npm run build:plugin-api && npm run build:plugins && vite build",
     "build:app-icons": "tsx scripts/build-app-icon-masks.ts",
+    "prod:install": "npm run build && node dist/cli.js install",
     "variant:create": "tsx scripts/variant-create.ts",
     "variant:serve": "tsx scripts/variant-serve.ts",
     "build:plugin-api": "tsc -p tsconfig.plugin-api.json",
