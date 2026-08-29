@@ -387,16 +387,19 @@ export const chatStyles = css`
   .msg.system { color: var(--pi-danger); }
   .msg.bash { border-color: var(--pi-success); background: var(--pi-success-bg); }
   .msg.skill { border-color: var(--pi-purple-border); background: var(--pi-purple-surface); }
-  .msg.event-group { padding: 0; border: 0; background: #17171c; color: var(--pi-muted); }
+  .msg.event-group { padding: 0; border: 0; background: transparent; color: var(--pi-muted); }
   .msg.event-group.live { border: 0; background: transparent; }
   .msg.event-group.live > .group-body { padding: 0 0 0 16px; }
   .msg.event-group > summary { position: static; display: flex; align-items: center; gap: 8px; padding: 2px 10px; border: 0; background: transparent; color: var(--pi-muted); list-style: none; cursor: pointer; }
   .msg.event-group > summary::-webkit-details-marker { display: none; }
   .event-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-  .event-chip { display: inline-flex; align-items: center; justify-content: center; padding: 0 1px; border: 0; border-bottom: 2px solid transparent; background: none; color: inherit; font-size: 14px; line-height: 1.15; cursor: pointer; }
-  .event-chip.ok { border-bottom-color: var(--pi-success); }
-  .event-chip.fail { border-bottom-color: var(--pi-danger); }
-  .event-chip:hover, .event-chip:focus-visible { border-bottom-color: var(--pi-accent); outline: none; }
+  .event-chip { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--pi-border); border-radius: 6px; background: #17171c; color: inherit; font-size: 14px; line-height: 1; cursor: pointer; }
+  .event-chip.ok, .event-chip.neutral { border-color: var(--pi-border); }
+  .event-chip.fail { border-color: var(--pi-danger); }
+  .event-chip:hover, .event-chip:focus-visible { border-color: var(--pi-accent); outline: none; }
+  .event-chip .chip-glyph { display: inline-flex; line-height: 1; }
+  .event-chip .chip-img { display: block; width: 15px; height: 15px; object-fit: contain; }
+  .event-chip .chip-tinted { background-color: var(--chip-tint, #cfd3da); -webkit-mask: var(--chip-mask) center / contain no-repeat; mask: var(--chip-mask) center / contain no-repeat; }
   .msg.event-group.live > summary { display: none; }
   .msg.event-group > summary .label { display: none; }
   .group-body { padding: 0 12px 12px; }

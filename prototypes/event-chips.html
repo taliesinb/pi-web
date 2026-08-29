@@ -215,11 +215,14 @@
 
   /* ===== live summary chips (running, rightmost) ===== */
   /* shared snippet fonts: tweak these two to restyle every snippet + path */
-  .snippet-mono, .lc-text.mono, .lc-src { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .snippet-mono, .lc-text.mono, .lc-text.path, .lc-src { font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
   .snippet-prose, .lc-text.prose { font: 12px system-ui, sans-serif; }
-  /* code snippets: narrower mono at a smaller size (fits more), dark yellow.
+  /* code snippets: narrower mono at a smaller size (fits more).
      keep this in sync with FONTS.code so measured truncation matches rendering. */
-  .snippet-code, .lc-text.code { font: 11px "Iosevka Term", "SF Mono", "PragmataPro Mono", "Roboto Mono", Menlo, ui-monospace, monospace; color: #c9a227; }
+  .snippet-code, .lc-text.code { font: 11px "Iosevka Term", "SF Mono", "PragmataPro Mono", "Roboto Mono", Menlo, ui-monospace, monospace; }
+  /* colours scoped under .live-chip to beat the base .live-chip .lc-text colour */
+  .live-chip .lc-text.path { color: #c14b40; }  /* file paths: dark red */
+  .live-chip .lc-text.code { color: #4ca964; }  /* code: dark green */
 
   .live-chip { display: inline-flex; align-items: stretch; max-width: var(--lc-width, 250px); height: 26px; box-sizing: border-box; border: 1px solid #f2cc60; border-radius: 6px; background: #17171c; overflow: hidden; vertical-align: middle; animation: chip-pulse 1.1s ease-in-out infinite; }
   .live-chip .lc-icon { flex: 0 0 auto; display: flex; align-items: center; justify-content: center; width: 26px; font-size: 14px; line-height: 1; }
@@ -230,12 +233,87 @@
   .live-chip .lc-text { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; line-height: 1; padding: 0 8px; white-space: nowrap; overflow: hidden; color: var(--pi-text); }
   /* emoji-only RHS: mirror the LHS icon box (26px, centred, no text padding) */
   .live-chip .lc-text.iconcell { flex: 0 0 26px; width: 26px; padding: 0; justify-content: center; font-size: 14px; }
-  /* thinking: fixed width so the ticker does not juggle; show the tail, no ellipsis */
-  .live-chip.thinking .lc-text { flex: 0 0 var(--lc-textw, 207px); width: var(--lc-textw, 207px); color: var(--pi-muted); justify-content: flex-end; }
+  /* thinking: fixed-width ticker; a right-aligned block clips the OLD text on the
+     left so the most recent words stay visible at the right. no ellipsis. */
+  .live-chip.thinking .lc-text { flex: 0 0 var(--lc-textw, 207px); width: var(--lc-textw, 207px); color: #f2b56a; display: block; text-align: right; line-height: 24px; }
   @media (prefers-reduced-motion: reduce) { .live-chip { animation: none; border-color: var(--pi-warning); } }
 
   .lc-row { display: flex; align-items: center; gap: 14px; margin: 10px 0; }
   .lc-row .live-chip { flex: 0 0 auto; }
+
+  /* live-events row: tiny status chips + the trailing running summary chip */
+  .evrow-block { margin: 16px 0; }
+  .evrow-title { margin-bottom: 6px; color: var(--pi-dim); font-size: 11px; }
+  .evrow { display: inline-flex; align-items: center; gap: 6px; }
+  .mini-chip { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; box-sizing: border-box; border: 1px solid var(--pi-border); border-radius: 6px; background: #17171c; font-size: 14px; line-height: 1; }
+  .mini-chip.ok { border-color: var(--pi-border); }   /* done, ok -> gray frame */
+  .mini-chip.fail { border-color: var(--pi-danger); } /* done, failed -> red frame */
+  .mini-chip img { width: 16px; height: 16px; object-fit: contain; }
+  .mini-chip i.lc-tint { display: block; width: 16px; height: 16px; background-color: var(--tint, #cfd3da); -webkit-mask: var(--mask) center / contain no-repeat; mask: var(--mask) center / contain no-repeat; }
+
+  /* ===== expanded (detail) views: strip-labelled vertical sections ===== */
+  .xv-block { margin: 18px 0; }
+  .xv { max-width: 560px; border: 1px solid var(--pi-border); border-radius: 8px; overflow: hidden; background: #0f1319; }
+  .xv.ok { border-color: var(--pi-border); }        /* done, ok  -> gray */
+  .xv.error { border-color: var(--pi-danger); }      /* failed    -> red */
+  .xv.running { border-color: #f2cc60; }             /* ongoing   -> yellow */
+  /* full-width solid strip; doubles as the contract/expand toggle, no icon */
+  .xv-strip { display: flex; align-items: center; gap: 8px; width: 100%; box-sizing: border-box; margin: 0; padding: 3px 8px 3px 10px; min-height: 26px; border: 0; border-top: 1px solid var(--pi-border-muted); background: #1a2028; color: var(--pi-muted); font: 600 11px system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; text-align: left; }
+  .xv-label { margin-right: auto; }
+  /* hover-revealed strip actions, sit right of the label and left of the caret */
+  .xv-actions { display: inline-flex; align-items: center; gap: 1px; opacity: 0; transition: opacity .1s ease; }
+  .xv-strip:hover .xv-actions { opacity: 1; }
+  .xv-act { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; opacity: .7; cursor: pointer; }
+  .xv-act:hover { opacity: 1; background: color-mix(in srgb, currentColor 18%, transparent); }
+  .xv-act svg { display: block; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  .xv-act::after { content: attr(data-tip); position: absolute; top: calc(100% + 5px); left: 50%; transform: translateX(-50%); white-space: nowrap; padding: 3px 6px; border: 1px solid var(--pi-border); border-radius: 5px; background: var(--pi-surface); color: var(--pi-text); font: 400 11px system-ui, sans-serif; text-transform: none; letter-spacing: normal; opacity: 0; pointer-events: none; z-index: 5; transition: opacity .08s ease; }
+  .xv-act:hover::after { opacity: 1; transition-delay: .25s; }
+  .xv-strip:first-child { border-top: 0; }
+  .xv-strip.toggle { cursor: pointer; }
+  .xv-strip.toggle:hover { background: #212a34; color: var(--pi-text); }
+  /* strips inherit the event's status colour (red = error, yellow = running) */
+  .xv.error .xv-strip { background: color-mix(in srgb, var(--pi-danger) 15%, #1a2028); color: var(--pi-danger); }
+  .xv.error .xv-strip.toggle:hover { background: color-mix(in srgb, var(--pi-danger) 26%, #1a2028); color: var(--pi-danger); }
+  .xv.running .xv-strip { background: color-mix(in srgb, #f2cc60 15%, #1a2028); color: #f2cc60; }
+  .xv.running .xv-strip.toggle:hover { background: color-mix(in srgb, #f2cc60 26%, #1a2028); color: #f2cc60; }
+  .xv-caret { flex: 0 0 auto; display: inline-flex; align-items: center; color: var(--pi-dim); }
+  .xv-caret svg { display: block; width: 12px; height: 12px; transition: transform .12s ease; }
+  .xv-strip.open .xv-caret svg { transform: rotate(180deg); }
+  .xv-strip.toggle:hover .xv-caret { color: var(--pi-text); }
+  .xv.error .xv-caret, .xv.running .xv-caret, .xv.error .xv-strip.toggle:hover .xv-caret, .xv.running .xv-strip.toggle:hover .xv-caret { color: inherit; }
+  /* content wrapper holds a contracted (.xv-c) and full (.xv-e) view; the strip
+     toggles .expanded to swap between them. contracted is a smart summary. */
+  .xv-content { margin: 0; }
+  .xv-content .xv-e { display: none; }
+  .xv-content.expanded .xv-c { display: none; }
+  .xv-content.expanded .xv-e { display: block; max-height: 360px; overflow: auto; }
+  .xv-content .ln { white-space: pre; }
+  /* expanded text/result/mono wraps so nothing is cut off; code and diff keep
+     horizontal scroll (wrapping would break their alignment) */
+  .xv-result .xv-e .ln, .xv-mono .xv-e .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* dashed rule marking elided lines */
+  .xv-sep { height: 0; margin: 4px 0; border-top: 1px dashed var(--pi-dim); }
+
+  .xv-mono { padding: 8px 10px; font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--pi-text); }
+  .xv-result { padding: 8px 10px; background: var(--pi-bg); color: var(--pi-text); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .xv-code { padding: 8px 10px; background: var(--pi-bg); color: #4ca964; font: 11px "SF Mono", "Roboto Mono", ui-monospace, Menlo, monospace; }
+  .xv-prose { padding: 8px 10px; color: var(--pi-text); font: 12px system-ui, sans-serif; line-height: 1.45; }
+  .xv-prose .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .xv-error { padding: 8px 10px; background: color-mix(in srgb, var(--pi-danger) 8%, var(--pi-bg)); color: var(--pi-danger); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .xv-error .ln { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .xv-diff { padding: 4px 0; background: var(--pi-bg); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; line-height: 1.45; }
+  .xv-diff .ln { padding: 0 10px; }
+  .xv-diff .ln.added { background: color-mix(in srgb, var(--pi-success) 12%, transparent); color: var(--pi-success); }
+  .xv-diff .ln.removed { background: color-mix(in srgb, var(--pi-danger) 12%, transparent); color: var(--pi-danger); }
+  .xv-diff .ln.hunk { color: var(--pi-accent); }
+  .xv-diff .ln.context { color: var(--pi-muted); }
+  .xv-diff .xv-sep { margin: 4px 10px; }
+  .xv-image { padding: 10px; }
+  .xv-image .ph { display: grid; place-items: center; border-radius: 4px; background: linear-gradient(135deg, #1c2733, #0f1319); color: var(--pi-dim); font: 12px system-ui, sans-serif; }
+  .xv-image .xv-c .ph { width: 200px; height: 120px; }   /* thumbnail, max 200 */
+  .xv-image .xv-e .ph { max-width: 360px; height: 200px; }
+  .xv-link { color: var(--pi-accent); text-decoration: none; }
+  .xv-link:hover, .xv-link:focus-visible { text-decoration: underline; }
   .lc-tag { flex: 0 0 150px; color: var(--pi-dim); font-size: 11px; letter-spacing: .04em; }
   .lc-src { flex: 1 1 auto; min-width: 0; color: var(--pi-dim); opacity: .55; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>
@@ -243,7 +321,13 @@
 <body>
 <div class="page">
 
-  <div class="section-label">live summary chips &mdash; running (yellow), rightmost only, max 250px</div>
+  <div class="section-label">live events row &mdash; tiny chips, running one shown as a summary at the right</div>
+  <div id="event-rows"></div>
+
+  <div class="section-label" style="margin-top:36px">expanded views &mdash; strip-labelled sections; click a strip to contract/expand its content</div>
+  <div id="expanded-views"></div>
+
+  <div class="section-label" style="margin-top:36px">live summary chips &mdash; running (yellow), rightmost only, max 250px</div>
   <div id="live-chips"></div>
 
   <div class="section-label" style="margin-top:36px">gallery &mdash; event long forms, unexpanded vs expanded</div>
@@ -343,7 +427,7 @@ drwxr-xr-x@  11 tali  staff   352 Aug 27 16:37 agent
             </div>
             <div class="diff-details">
               <div class="detail-target"><span class="detail-label">File</span><pre class="detail-target-value">/Users/tali/github/rho/extensions/lib/config.ts</pre></div>
-              <div class="diff-toolbar"><span>Applied diff</span><button type="button">Copy diff</button></div>
+              <div class="diff-toolbar"><span>APPLIED DIFF</span><button type="button">Copy diff</button></div>
               <pre class="diff" aria-label="Applied diff"><code class="diff-content"><span class="context"> 287         borderColor: field('border-color', isHexColor, 'FFFFFF'),</span><span class="context"> 288     },</span><span class="added">+289     abort: {</span><span class="added">+290         key: field(</span><span class="added">+291             'key',</span><span class="added">+292             isString,</span><span class="added">+293             'f12',</span><span class="added">+294             'a second key that aborts the current agent turn',</span><span class="added">+295         ),</span><span class="added">+296     },</span><span class="context"> 289     stash: {</span><span class="context"> 290         demoteTo: field(</span></code></pre>
             </div>
           </section>
@@ -669,14 +753,9 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
     while (lo <= hi) { const n = (lo + hi) >> 1; const cand = midTrunc(s, n); if (measure(cand, font) <= px) { best = cand; lo = n + 1; } else hi = n - 1; }
     return best;
   }
-  // longest trailing slice that fits px, no ellipsis (thinking ticker)
-  function fitTail(s, font, px = LC_AVAIL) {
-    const t = s.replace(/\s+/g, ' ').trim();
-    if (measure(t, font) <= px) return t;
-    let lo = 0, hi = t.length, best = '';
-    while (lo <= hi) { const k = (lo + hi) >> 1; const cand = t.slice(t.length - k); if (measure(cand, font) <= px) { best = cand; lo = k + 1; } else hi = k - 1; }
-    return best;
-  }
+  // thinking ticker text: flatten and keep a generous tail; the CSS right-clip
+  // (text-align:right + overflow hidden) shows the most recent words that fit
+  const tailText = s => s.replace(/\s+/g, ' ').trim().slice(-200);
   // basename, mid-truncated to fit px
   const fitFile = (path, font, px = LC_AVAIL) => fitMid(path.split('/').pop(), font, px);
   // plain text: elide on the right with a trailing ellipsis, no center dots
@@ -712,6 +791,15 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
     return out.join(' ').replace(/ ; /g, '; ');
   }
 
+  // leading command name (basename of the first token), used for the bash icon
+  const leadingCmd = cmd => cmd.trim().split(/\s+/)[0].split('/').pop();
+  // the args a tool exposes to icon matching: a bash event contributes `cmd`
+  function iconArgs(ev) {
+    const a = { ...(ev.args || {}) };
+    if (ev.command) a.cmd = leadingCmd(ev.command);
+    return Object.keys(a).length ? a : null;
+  }
+
   // language-agnostic (ctx_execute runs any language): strip common comments,
   // flatten whitespace, collapse long inner bodies
   function summarizeCode(code) {
@@ -743,6 +831,8 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
     read: '\ud83d\udc41\ufe0f', web_search: '\ud83c\udf10', get_search_content: '\ud83d\udd0d',
     ctx_execute: '\ud83d\udd27', ctx_execute_file: '\ud83d\udd27',
     'safari_': 'svg:safari', 'chrome_': 'svg:chrome', 'wolfram_': 'svg:wolfram',
+    // bash icon by leading command name (see iconArgs): search tools -> magnifier
+    'bash?cmd=rg': '\ud83d\udd0d', 'bash?cmd=grep': '\ud83d\udd0d', 'bash?cmd=ag': '\ud83d\udd0d',
   };
   // literal argument matches, e.g. "ctx_execute?language=python": "svg:lang-python"
   for (const lang of ['javascript', 'typescript', 'python', 'shell', 'ruby', 'go', 'rust', 'php', 'perl', 'r', 'elixir', 'csharp']) {
@@ -782,21 +872,33 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
 
   const escapeHtml = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-  function iconHtml(icon) {
-    if (icon.kind === 'emoji') return `<span class="lc-icon">${icon.glyph}</span>`;
+  // the icon glyph/img/tinted-mask, without any wrapper (shared by live + tiny chips)
+  function iconInner(icon) {
+    if (icon.kind === 'emoji') return icon.glyph;
     const tint = TINT[icon.name];
-    if (tint) return `<span class="lc-icon"><i class="lc-tint" style="--mask:url(icons/${icon.name}.svg); --tint:${tint}"></i></span>`;
-    return `<span class="lc-icon"><img src="icons/${icon.name}.svg" alt=""></span>`;
+    if (tint) return `<i class="lc-tint" style="--mask:url(icons/${icon.name}.svg); --tint:${tint}"></i>`;
+    return `<img src="icons/${icon.name}.svg" alt="">`;
+  }
+  const iconHtml = icon => `<span class="lc-icon">${iconInner(icon)}</span>`;
+
+  // a resolved (done) event as a tiny status chip: gray frame = ok, red = failed
+  const miniChipHtml = ev => `<span class="mini-chip ${ev.status}">${iconInner(resolveIcon(ev.tool, iconArgs(ev)))}</span>`;
+
+  // a live-events row: tiny chips for finished events, the running one (only ever
+  // the rightmost) as a live summary chip
+  function eventRowHtml(events) {
+    return '<span class="evrow">' + events.map(ev => ev.status === 'running' ? chipHtml(ev) : miniChipHtml(ev)).join('') + '</span>';
   }
 
   function chipHtml(ev) {
-    // the icon can depend on an argument value (e.g. ctx_execute's language)
-    const icon = resolveIcon(ev.tool, ev.args || null);
+    // the icon can depend on an argument value (e.g. ctx_execute's language,
+    // or a bash event's leading command name via iconArgs)
+    const icon = resolveIcon(ev.tool, iconArgs(ev));
     let rhs = '', cls = 'prose', extra = '';
     switch (ev.kind) {
       case 'bash': rhs = escapeHtml(fitMid(summarizeBash(ev.command), FONTS.mono)); cls = 'mono'; break;
-      case 'file': rhs = escapeHtml(fitFile(ev.path, FONTS.mono)); cls = 'mono'; break;
-      case 'thinking': rhs = escapeHtml(fitTail(ev.text, FONTS.prose)); cls = 'prose'; extra = ' thinking'; break;
+      case 'file': rhs = escapeHtml(fitFile(ev.path, FONTS.mono)); cls = 'path'; break;
+      case 'thinking': rhs = escapeHtml(tailText(ev.text)); cls = 'prose'; extra = ' thinking'; break;
       case 'search': rhs = escapeHtml(fitRight(ev.query, FONTS.prose)); cls = 'prose'; break;
       case 'code': rhs = escapeHtml(fitMid(summarizeCode(ev.code), FONTS.code)); cls = 'code'; break;
       case 'pic': rhs = '\ud83d\udcf7'; cls = 'iconcell'; break;
@@ -811,6 +913,7 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
     { label: 'bash (pipe)', tool: 'bash', kind: 'bash', command: 'echo hi | nc host 22 | grep OK' },
     { label: 'bash (redirect)', tool: 'bash', kind: 'bash', command: 'ssh user@host < /Users/tali/foo.txt' },
     { label: 'bash (sequence)', tool: 'bash', kind: 'bash', command: 'echo start; ls -la ~/dev; find . -name "*.ts"' },
+    { label: 'bash (rg -> search icon)', tool: 'bash', kind: 'bash', command: 'rg --json "todo" src' },
     { label: 'edit', tool: 'edit', kind: 'file', path: '/Users/tali/github/pi-web/src/client/src/components/ToolExecutionView.ts' },
     { label: 'read', tool: 'read', kind: 'file', path: '/Users/tali/.pi/agent/settings.json' },
     { label: 'edit (long name)', tool: 'edit', kind: 'file', path: '/Users/tali/x/sessionNotificationController.integration.test.ts' },
@@ -854,6 +957,289 @@ The settings live under ~/.pi/agent. I should read settings.json first, then loo
     }
   }
   render();
+
+  // ---- live-events row demo: [X][X][X][X | running summary] ----
+  const runningExec = { tool: 'ctx_execute', kind: 'code', args: { language: 'python' }, code: 'files = [f for f in os.listdir("src") if f.endswith(".py")]' };
+  const doneHistory = [
+    { tool: 'read', status: 'ok' },
+    { tool: 'bash', status: 'ok' },
+    { tool: 'edit', status: 'ok' },
+    { tool: 'web_search', status: 'fail' },
+  ];
+  const EVENT_ROWS = [
+    { title: 'in progress \u2014 newest event (rightmost) still executing, shown as a live summary', events: [...doneHistory, { ...runningExec, status: 'running' }] },
+    { title: 'a moment later \u2014 it finished ok, so it collapses to a gray tiny chip', events: [...doneHistory, { ...runningExec, status: 'ok' }] },
+    { title: 'or it failed \u2014 collapses to a red tiny chip', events: [...doneHistory, { ...runningExec, status: 'fail' }] },
+    { title: 'a running bash command instead', events: [{ tool: 'read', status: 'ok' }, { tool: 'edit', status: 'ok' }, { tool: 'bash', kind: 'bash', command: 'npm run build && npm test', status: 'running' }] },
+  ];
+  function renderEventRows() {
+    const root = document.getElementById('event-rows');
+    if (!root) return;
+    root.innerHTML = '';
+    for (const row of EVENT_ROWS) {
+      const wrap = document.createElement('div');
+      wrap.className = 'evrow-block';
+      wrap.innerHTML = `<div class="evrow-title">${escapeHtml(row.title)}</div>${eventRowHtml(row.events)}`;
+      root.appendChild(wrap);
+    }
+  }
+  renderEventRows();
+
+  // ---- expanded (detail) views ----
+  // ---- smart contracted views (contracted .xv-c + full .xv-e per section) ----
+  const capLine = (l, w = 80) => l.length <= w ? l : l.slice(0, w - 1) + '\u2026';
+  const SEP = '<div class="xv-sep" aria-hidden="true"></div>';
+  const lineDivs = arr => arr.map(l => `<div class="ln">${l}</div>`).join('');
+
+  // multiline text: cap each line at 80, keep first 3 + last 2 with a dashed rule
+  function textViews(text, first = 3, last = 2, w = 80) {
+    const lines = text.split('\n');
+    const full = lineDivs(lines.map(escapeHtml));
+    if (lines.length <= first + last) {
+      const overWide = lines.some(l => l.length > w);
+      return { c: lineDivs(lines.map(l => escapeHtml(capLine(l, w)))), e: full, truncated: overWide };
+    }
+    const head = lines.slice(0, first).map(l => escapeHtml(capLine(l, w)));
+    const tail = lines.slice(-last).map(l => escapeHtml(capLine(l, w)));
+    return { c: lineDivs(head) + SEP + lineDivs(tail), e: full, truncated: true };
+  }
+
+  // diff: first 2 + last 2 lines of the first block of changed lines
+  function diffViews(diff) {
+    const lines = diff.split('\n');
+    const cls = l => (l.startsWith('+') && !l.startsWith('+++')) ? 'added' : (l.startsWith('-') && !l.startsWith('---')) ? 'removed' : l.startsWith('@@') ? 'hunk' : 'context';
+    const render = arr => arr.map(l => `<div class="ln ${cls(l)}">${escapeHtml(capLine(l, 80))}</div>`).join('');
+    const full = render(lines);
+    const isChange = l => (l.startsWith('+') && !l.startsWith('+++')) || (l.startsWith('-') && !l.startsWith('---'));
+    const start = lines.findIndex(isChange);
+    if (start < 0) return { c: render(lines.slice(0, 4)), e: full, truncated: lines.length > 4 };
+    let end = start;
+    while (end < lines.length && isChange(lines[end])) end++;
+    const block = lines.slice(start, end);
+    const c = block.length <= 4 ? render(block) : render(block.slice(0, 2)) + SEP + render(block.slice(-2));
+    return { c, e: full, truncated: block.length > 4 || lines.length > block.length };
+  }
+
+  // json: smart summary (first keys, collapsed nesting, capped strings) vs full pretty
+  function smartJson(obj, maxKeys = 5, maxStr = 40) {
+    const val = v => {
+      if (typeof v === 'string') return JSON.stringify(v.length > maxStr ? v.slice(0, maxStr - 1) + '\u2026' : v);
+      if (Array.isArray(v)) return v.length ? `[ \u2026 ${v.length} item${v.length > 1 ? 's' : ''} ]` : '[]';
+      if (v && typeof v === 'object') return '{ \u2026 }';
+      return String(v);
+    };
+    if (Array.isArray(obj)) {
+      const shown = obj.slice(0, maxKeys).map(v => '  ' + val(v));
+      return '[\n' + shown.join(',\n') + (obj.length > maxKeys ? `,\n  \u2026 ${obj.length - maxKeys} more` : '') + '\n]';
+    }
+    const keys = Object.keys(obj), shown = keys.slice(0, maxKeys);
+    const body = shown.map((k, i) => `  ${JSON.stringify(k)}: ${val(obj[k])}${(i < shown.length - 1 || keys.length > maxKeys) ? ',' : ''}`);
+    if (keys.length > maxKeys) body.push(`  \u2026 ${keys.length - maxKeys} more`);
+    return '{\n' + body.join('\n') + '\n}';
+  }
+  function jsonViews(text) {
+    let obj;
+    try { obj = JSON.parse(text); } catch { return textViews(text); }
+    const fullStr = JSON.stringify(obj, null, 2), shortStr = smartJson(obj);
+    return { c: lineDivs(shortStr.split('\n').map(escapeHtml)), e: lineDivs(fullStr.split('\n').map(escapeHtml)), truncated: shortStr !== fullStr };
+  }
+
+  // a thumbnail is a reduced view, so images are always expandable to full size
+  const imageViews = text => ({ c: `<div class="ph thumb">${escapeHtml(text)}</div>`, e: `<div class="ph">${escapeHtml(text)}</div>`, truncated: true });
+
+  // a file path rendered as a link (prototype: file:// URL; the real app would
+  // invoke a reveal-in-Finder / open-in-editor action instead)
+  function fileViews(path, w = 80) {
+    const href = 'file://' + path.split('/').map(encodeURIComponent).join('/');
+    const link = txt => `<div class="ln"><a class="xv-link" href="${href}" target="_blank" rel="noopener" title="${escapeHtml(path)}">${escapeHtml(txt)}</a></div>`;
+    if (path.length <= w) return { c: link(path), e: link(path), truncated: false };
+    return { c: link(capLine(path, w)), e: link(path), truncated: true };
+  }
+
+  // collapse the first outermost multi-line bracket body to ' \u2026 ' (structure-aware)
+  function collapseOnce(s) {
+    const open = '{[(', close = '}])', stack = [];
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (open.includes(ch)) stack.push(i);
+      else if (close.includes(ch)) {
+        const o = stack.pop();
+        if (o === undefined) continue;
+        if (stack.length === 0 && s.slice(o + 1, i).includes('\n')) return s.slice(0, o + 1) + ' \u2026 ' + s.slice(i);
+      }
+    }
+    return s;
+  }
+  function collapseBlocks(code, target = 4) {
+    let s = code;
+    for (let g = 0; g < 20 && s.split('\n').length > target; g++) {
+      const t = collapseOnce(s);
+      if (t === s) break;
+      s = t;
+    }
+    return s;
+  }
+  // executed code: collapse multi-line bracket bodies toward <= 4 lines; a
+  // brace-less language (e.g. python) falls back to first 3 + last 1 line
+  function codeViews(text, w = 80) {
+    const raw = text.split('\n');
+    const full = lineDivs(raw.map(escapeHtml));
+    if (raw.length <= 4 && !raw.some(l => l.length > w)) return { c: lineDivs(raw.map(escapeHtml)), e: full, truncated: false };
+    let lines = collapseBlocks(text, 4).split('\n');
+    const c = lines.length <= 4
+      ? lineDivs(lines.map(l => escapeHtml(capLine(l, w))))
+      : lineDivs(lines.slice(0, 3).map(l => escapeHtml(capLine(l, w)))) + SEP + lineDivs(lines.slice(-1).map(l => escapeHtml(capLine(l, w))));
+    return { c, e: full, truncated: true };
+  }
+
+  // thinking: rolling window over the last up to 3 streamed lines; expanded = all
+  function thinkingViews(text, w = 80) {
+    const lines = text.split('\n');
+    const full = lineDivs(lines.map(escapeHtml));
+    if (lines.length <= 3) return { c: lineDivs(lines.map(l => escapeHtml(capLine(l, w)))), e: full, truncated: lines.some(l => l.length > w) };
+    return { c: lineDivs(lines.slice(-3).map(l => escapeHtml(capLine(l, w)))), e: full, truncated: true };
+  }
+
+  const CHEVRON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 6.5 L8 10.5 L12 6.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></path></svg>';
+
+  // strip action icons (stroke-based, inherit currentColor)
+  const ACT_ICON = {
+    copy: '<svg viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 5.5 V3.5 A1 1 0 0 0 9.5 2.5 H3.5 A1 1 0 0 0 2.5 3.5 V9.5 A1 1 0 0 0 3.5 10.5 H5.5"/></svg>',
+    save: '<svg viewBox="0 0 16 16"><path d="M8 2.5 V9.5 M5 7 L8 10 L11 7 M3 12.5 H13"/></svg>',
+    open: '<svg viewBox="0 0 16 16"><path d="M9 3 H13 V7 M13 3 L7.5 8.5 M12 9 V12.5 A1 1 0 0 1 11 13.5 H3.5 A1 1 0 0 1 2.5 12.5 V5 A1 1 0 0 1 3.5 4 H7"/></svg>',
+    copyPath: '<svg viewBox="0 0 16 16"><path d="M6.6 9.4 L9.4 6.6 M6.9 4.9 L8.3 3.5 A2 2 0 0 1 11.1 6.3 L9.7 7.7 M6.3 8.3 L4.9 9.7 A2 2 0 0 0 7.7 12.5 L9.1 11.1"/></svg>',
+  };
+  const ACT_TITLE = { copy: 'Copy to clipboard', save: 'Save to disk', open: 'Open in Preview', copyPath: 'Copy path to clipboard' };
+  const actionsFor = kind => kind === 'image' ? ['copyPath', 'open', 'save'] : kind === 'file' ? ['copyPath'] : kind === 'code' ? ['copy', 'save'] : ['copy'];
+  const actButton = a => `<button type="button" class="xv-act" data-act="${a}" data-tip="${ACT_TITLE[a]}" aria-label="${ACT_TITLE[a]}">${ACT_ICON[a]}</button>`;
+
+  // registry of section payloads for the action handlers (rebuilt each render)
+  const SECTIONS = new Map();
+  let secSeq = 0;
+  const baseName = p => p.split('/').filter(Boolean).pop() || 'download';
+  function saveNameFor(s) {
+    if (s.kind === 'image' || s.kind === 'file') return baseName(s.path || s.text);
+    return s.label.toLowerCase().replace(/\s+/g, '-') + '.txt';
+  }
+
+  function xSection(s) {
+    const wrapCls = { mono: 'xv-mono', file: 'xv-mono', result: 'xv-result', code: 'xv-code', prose: 'xv-prose', thinking: 'xv-prose', error: 'xv-error', diff: 'xv-diff', json: 'xv-result', image: 'xv-image' }[s.kind] || 'xv-mono';
+    const v = s.kind === 'file' ? fileViews(s.text)
+      : s.kind === 'diff' ? diffViews(s.text)
+      : s.kind === 'json' ? jsonViews(s.text)
+      : s.kind === 'image' ? imageViews(s.text)
+      : s.kind === 'thinking' ? thinkingViews(s.text)
+      : s.kind === 'code' ? codeViews(s.text)
+      : textViews(s.text);
+    const id = 'sec' + String(secSeq++);
+    // copying/saving always uses the full content, never the elided view
+    SECTIONS.set(id, {
+      copyText: (s.kind === 'image' || s.kind === 'file') ? '' : s.text,
+      path: s.kind === 'image' ? (s.path || '') : s.kind === 'file' ? s.text : '',
+      url: s.kind === 'image' ? (s.url || '') : '',
+      saveName: saveNameFor(s),
+    });
+    const actions = `<span class="xv-actions">${actionsFor(s.kind).map(actButton).join('')}</span>`;
+    const caret = v.truncated ? `<span class="xv-caret">${CHEVRON}</span>` : '';
+    const cls = v.truncated ? 'xv-strip toggle' : 'xv-strip static';
+    const roleAttr = v.truncated ? ' role="button" tabindex="0"' : '';
+    const body = v.truncated ? `<div class="xv-c">${v.c}</div><div class="xv-e">${v.e}</div>` : `<div class="xv-c">${v.c}</div>`;
+    return `<div class="${cls}" data-sec="${id}"${roleAttr}><span class="xv-label">${escapeHtml(s.label)}</span>${actions}${caret}</div><div class="xv-content ${wrapCls}">${body}</div>`;
+  }
+  const xviewHtml = v => `<div class="xv ${v.status}">` + v.sections.map(xSection).join('') + '</div>';
+
+  async function runStripAction(act, sec) {
+    try {
+      if (act === 'copy') await navigator.clipboard.writeText(sec.copyText);
+      else if (act === 'copyPath') await navigator.clipboard.writeText(sec.path);
+      else if (act === 'open' && sec.url) window.open(sec.url, '_blank');
+      else if (act === 'save') {
+        const a = document.createElement('a');
+        a.href = sec.url ? sec.url : URL.createObjectURL(new Blob([sec.copyText], { type: 'text/plain' }));
+        a.download = sec.saveName;
+        document.body.appendChild(a); a.click(); a.remove();
+        if (!sec.url) setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      }
+    } catch (err) { console.warn('strip action failed:', act, err); }
+  }
+
+  const XVIEWS = [
+    { label: 'bash \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Command', kind: 'mono', text: 'echo "--- pi settings locations ---"; ls -la ~/.pi; find ~/.pi -maxdepth 2 -name "*.json"' },
+      { label: 'Result', kind: 'result', text: '--- pi settings locations ---\ntotal 0\ndrwxr-xr-x@   4 tali  staff   128 Aug 25 16:46 .\ndrwxr-x---+ 128 tali  staff  4096 Aug 27 16:37 ..\ndrwxr-xr-x@  11 tali  staff   352 Aug 27 16:37 agent\n---\n/Users/tali/.pi/agent/settings.json\n/Users/tali/.pi/agent/auth.json' },
+    ]},
+    { label: 'edit \u2014 done, ok', status: 'ok', sections: [
+      { label: 'File', kind: 'file', text: '/Users/tali/github/rho/extensions/lib/config.ts' },
+      { label: 'Applied diff', kind: 'diff', text: ' 287         borderColor: field(\'border-color\', isHexColor, \'FFFFFF\'),\n 288     },\n+289     abort: {\n+290         key: field(\n+291             \'key\',\n+292             isString,\n+293             \'f12\',\n+294             \'a second key that aborts the current agent turn\',\n+295         ),\n+296     },\n 289     stash: {\n 290         demoteTo: field(' },
+    ]},
+    { label: 'read \u2014 done, ok', status: 'ok', sections: [
+      { label: 'File', kind: 'file', text: '/Users/tali/.pi/agent/settings.json' },
+      { label: 'Result', kind: 'json', text: '{\n  "lastChangelogVersion": "0.84.3",\n  "theme": "dark",\n  "defaultProvider": "anthropic",\n  "defaultModel": "claude-opus-4-8",\n  "defaultThinkingLevel": "medium",\n  "quietStartup": true,\n  "packages": ["../../github/rho"],\n  "terminal": { "showImages": false, "imageWidthCells": 180 }\n}' },
+    ]},
+    { label: 'web_search \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Query', kind: 'prose', text: 'Safari MCP server safaridriver WebDriver model context protocol' },
+      { label: 'Result', kind: 'result', text: '# Safari MCP Server Summary\n\n## Official Apple Support\nSafari 27 (beta) and Safari Technology Preview 247+ include an official Safari MCP server built on safaridriver. This allows opening tabs, reading the DOM, capturing screenshots, and monitoring console and network.' },
+    ]},
+    { label: 'ctx_execute (python) \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Code', kind: 'code', text: 'import os\ndef count(ext):\n    files = [f for f in os.listdir("src") if f.endswith(ext)]\n    return len(files)\nprint(count(".py"), count(".ts"))' },
+      { label: 'Result', kind: 'result', text: '42' },
+    ]},
+    { label: 'safari_evaluate_javascript \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Code', kind: 'code', text: 'const rows = document.querySelectorAll("tr.item");\nconst data = [...rows].map(r => {\n  const cells = r.querySelectorAll("td");\n  return { name: cells[0].textContent.trim(), size: Number(cells[1].dataset.bytes) };\n});\nreturn data.filter(d => d.size > 0).sort((a, b) => b.size - a.size);' },
+      { label: 'Result', kind: 'result', text: '["Overview", "Install", "Usage", "API", "License"]' },
+    ]},
+    { label: 'safari_screenshot \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Image', kind: 'image', text: 'screenshot.png \u00b7 1280\u00d7720', path: '/Users/tali/shots/screenshot.png', url: 'icons/safari.svg' },
+    ]},
+    { label: 'safari_list_tabs \u2014 done, ok', status: 'ok', sections: [
+      { label: 'Result', kind: 'result', text: '1. Docs \u2014 https://react.dev\n2. Issue #683 \u2014 github.com\n3. localhost:5173 \u2014 PI WEB' },
+    ]},
+    { label: 'thinking \u2014 ongoing', status: 'running', sections: [
+      { label: 'Thinking', kind: 'thinking', text: 'I need to look into the retry configuration.\nThe settings live under ~/.pi/agent.\nI should read settings.json first.\nThen check whether a per-package override exists.\nOnly after that decide whether to change the backoff.' },
+    ]},
+    { label: 'ctx_execute \u2014 ongoing', status: 'running', sections: [
+      { label: 'Command', kind: 'mono', text: 'npm run build && npm test' },
+      { label: 'Result', kind: 'result', text: 'vitest  \u25b6  running 128 test files\u2026' },
+    ]},
+    { label: 'bash \u2014 failed', status: 'error', sections: [
+      { label: 'Command', kind: 'mono', text: 'rg --json "todo" src' },
+      { label: 'Error', kind: 'error', text: 'bash: rg: command not found' },
+    ]},
+  ];
+  function renderExpanded() {
+    const root = document.getElementById('expanded-views');
+    if (!root) return;
+    SECTIONS.clear();
+    secSeq = 0;
+    root.innerHTML = '';
+    for (const v of XVIEWS) {
+      const block = document.createElement('div');
+      block.className = 'xv-block';
+      block.innerHTML = `<div class="evrow-title">${escapeHtml(v.label)}</div>${xviewHtml(v)}`;
+      root.appendChild(block);
+    }
+    root.addEventListener('click', e => {
+      const act = e.target.closest('.xv-act');
+      if (act) {
+        e.stopPropagation();
+        const strip = act.closest('.xv-strip');
+        const sec = strip && SECTIONS.get(strip.dataset.sec);
+        if (sec) void runStripAction(act.dataset.act, sec);
+        return;
+      }
+      const strip = e.target.closest('.xv-strip.toggle');
+      if (!strip) return;
+      const c = strip.nextElementSibling;
+      if (!c || !c.classList.contains('xv-content')) return;
+      const open = c.classList.toggle('expanded');
+      strip.classList.toggle('open', open);
+    });
+    root.addEventListener('keydown', e => {
+      const strip = e.target.closest?.('.xv-strip.toggle');
+      if (strip && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); strip.click(); }
+    });
+  }
+  renderExpanded();
 </script>
 </body>
 </html>

@@ -3,7 +3,7 @@ import { customElement, property, query, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 import { ChatDisclosureController } from "../chatDisclosure";
 import { groupChatMessages, type ChatGroup } from "../chatGroups";
-import { toolEmoji, thinkingEmoji } from "../toolIcons";
+import { resolveToolIcon, thinkingIcon, type ToolIcon } from "../toolIcons";
 import { writeClipboardText } from "../clipboard";
 import { capturePrependScrollAnchor, PREPEND_RESTORE_SETTLE_FRAMES, restorePrependScrollAnchor, type PrependScrollAnchor } from "../chatScrollAnchoring";
 import { shouldRequestEarlierMessages } from "../chatHistoryLoading";
@@ -34,7 +34,7 @@ import type { ExtensionDialogAnswerCallback, ExtensionDialogCancelCallback, Exte
 import { registerRenderedModal, type RenderedModalRegistration } from "./modalLayerRegistry";
 import "./ConversationMeter";
 import "./FormattedText";
-import { ToolExecutionView } from "./ToolExecutionView";
+import { EventDetailView } from "./EventDetailView";
 
 const messageTimestampFormatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
 const notificationTimestampFormatter = new Intl.DateTimeFormat(undefined, { timeStyle: "short" });
@@ -142,9 +142,16 @@ export function thinkingPreviewLine(text: string): string {
 
 interface GroupEventChip {
   key: string;
-  emoji: string;
+  icon: ToolIcon;
   status: "ok" | "fail" | "neutral";
   title: string;
+}
+
+/** Render a resolved tool icon: emoji glyph, colour SVG, or tinted mono SVG. */
+function renderToolIcon(icon: ToolIcon) {
+  if (icon.kind === "emoji") return html`<span class="chip-glyph">${icon.glyph}</span>`;
+  if (icon.kind === "image") return html`<img class="chip-img" src=${icon.url} alt="" aria-hidden="true" />`;
+  return html`<i class="chip-img chip-tinted" style=${`--chip-mask:url(${icon.url}); --chip-tint:${icon.color}`} aria-hidden="true"></i>`;
 }
 
 /** One icon chip per thinking/tool event in a past group, in temporal order. */
@@ -154,10 +161,10 @@ export function groupEventChips(messages: ChatLine[], startIndex: number): Group
     const absolute = startIndex + offset;
     message.parts.forEach((part, partIndex) => {
       const key = `${String(absolute)}:${String(partIndex)}`;
-      if (part.type === "thinking") { chips.push({ key, emoji: thinkingEmoji(), status: "neutral", title: "thinking" }); return; }
-      if (part.type === "toolExecution") { chips.push({ key, emoji: toolEmoji(part.toolName), status: part.status === "error" ? "fail" : part.status === "success" ? "ok" : "neutral", title: part.toolName }); return; }
-      if (part.type === "toolResult") { chips.push({ key, emoji: toolEmoji(part.toolName), status: part.isError ? "fail" : "ok", title: part.toolName }); return; }
-      if (part.type === "toolCall") { chips.push({ key, emoji: toolEmoji(part.toolName), status: "neutral", title: part.toolName }); return; }
+      if (part.type === "thinking") { chips.push({ key, icon: thinkingIcon(), status: "neutral", title: "thinking" }); return; }
+      if (part.type === "toolExecution") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: part.status === "error" ? "fail" : part.status === "success" ? "ok" : "neutral", title: part.toolName }); return; }
+      if (part.type === "toolResult") { chips.push({ key, icon: resolveToolIcon(part.toolName), status: part.isError ? "fail" : "ok", title: part.toolName }); return; }
+      if (part.type === "toolCall") { chips.push({ key, icon: resolveToolIcon(part.toolName, part.args), status: "neutral", title: part.toolName }); return; }
     });
   });
   return chips;
@@ -860,7 +867,7 @@ export class ChatView extends LitElement {
     return html`
       ${this.renderScrollMarker(this.groupScrollMarkerId(endIndex))}
       <details class=${chatMessageGroupClassName(defaultOpen)} data-index=${startIndex} data-scroll-anchor-id=${this.groupAnchorKey(startIndex)} ?open=${open} @toggle=${(event: Event) => { this.onGroupToggle(disclosureKey, event, defaultOpen); }}>
-        <summary>${defaultOpen ? nothing : html`<span class="event-chips">${groupEventChips(messages, startIndex).map((chip) => html`<button type="button" class=${`event-chip ${chip.status}`} title=${chip.title} aria-label=${chip.title} @click=${(event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); this.focusGroupEvent(disclosureKey, defaultOpen, chip.key); }}>${chip.emoji}</button>`)}</span>`}</summary>
+        <summary>${defaultOpen ? nothing : html`<span class="event-chips">${groupEventChips(messages, startIndex).map((chip) => html`<button type="button" class=${`event-chip ${chip.status}`} title=${chip.title} aria-label=${chip.title} @click=${(event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); this.focusGroupEvent(disclosureKey, defaultOpen, chip.key); }}>${renderToolIcon(chip.icon)}</button>`)}</span>`}</summary>
         ${open ? this.renderMessageGroupBody(messages, startIndex) : null}
       </details>
     `;
@@ -987,7 +994,7 @@ export class ChatView extends LitElement {
       return html`<img class="part chat-image" src=${src} alt=${alt} loading="lazy" role="button" tabindex="0" title="Click to enlarge" @load=${this.onImageLoad} @click=${() => { this.openImageZoom(src, alt); }} @keydown=${(event: KeyboardEvent) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); this.openImageZoom(src, alt); } }} />`;
     }
     if (part.type === "toolCall") return html`<div class="part tool-line" data-event-key=${eventKey ?? nothing}>▶ ${part.toolName}<span class="summary">${part.summary}</span></div>`;
-    if (part.type === "toolExecution") return html`<tool-execution-view class="part" data-event-key=${eventKey ?? nothing} .execution=${part}></tool-execution-view>`;
+    if (part.type === "toolExecution") return html`<event-detail-view class="part" data-event-key=${eventKey ?? nothing} .event=${part}></event-detail-view>`;
     if (part.type === "toolResult") return html`
       <details class="part" data-event-key=${eventKey ?? nothing} ?open=${part.isError}>
         <summary>${part.isError ? "✖" : "✓"} ${part.toolName} result</summary>
@@ -1016,7 +1023,7 @@ export class ChatView extends LitElement {
     if (key === undefined) return;
     const target = this.renderRoot.querySelector<HTMLElement>(`[data-event-key="${key}"]`);
     if (target === null) return;
-    if (target instanceof ToolExecutionView) target.expand();
+    if (target instanceof EventDetailView) target.expandAll();
     else if (target instanceof HTMLDetailsElement) target.open = true;
     target.scrollIntoView({ block: "center", behavior: "smooth" });
     this.pendingFocusEventKey = undefined;
