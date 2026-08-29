@@ -17,7 +17,6 @@ export interface LiveChipContent {
 
 const CAMERA = "\ud83d\udcf7";
 const MID = "\u22ef";
-const END = "\u2026";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -62,21 +61,20 @@ export function liveChipContent(part: ChatPart): LiveChipContent {
   return { text: "", mode: "right", style: "prose" };
 }
 
-const FONTS: Readonly<Record<LiveChipStyle, string>> = {
-  mono: "12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-  code: '11px "SF Mono", "Roboto Mono", ui-monospace, Menlo, monospace',
-  prose: "12px system-ui, sans-serif",
+/**
+ * Approximate advance width per character for the monospace chip styles, in px.
+ * Monospace fonts are ~0.6em wide, so a character count is an accurate width
+ * estimate without any layout measurement. Prose is not truncated here (CSS
+ * elides it), so its value is unused.
+ */
+const CHAR_PX: Readonly<Record<LiveChipStyle, number>> = {
+  mono: 7.25, // ~0.6em at 12px
+  code: 6.65, // ~0.6em at 11px
+  prose: 6.5,
 };
 
 /** Approximate px available for the chip's text (icon + divider + padding subtracted). */
 export const LIVE_CHIP_TEXT_PX = 200;
-
-const measurer: CanvasRenderingContext2D | null = typeof document === "undefined" ? null : document.createElement("canvas").getContext("2d");
-function measure(text: string, font: string): number {
-  if (measurer === null) return text.length * 7;
-  measurer.font = font;
-  return measurer.measureText(text).width;
-}
 
 function midTruncate(text: string, keep: number): string {
   if (text.length <= keep) return text;
@@ -87,33 +85,13 @@ function midTruncate(text: string, keep: number): string {
 }
 
 /**
- * Truncate the chip text to fit `px`. `pic`/`tail` are returned unchanged (the
- * camera glyph, and the tail-window which the CSS right-clips); `mid` uses an
- * interior ellipsis (commands, paths, code) and `right` a trailing one (prose).
+ * Truncate the chip text. Only `mid` (monospace command/path/code) truncates
+ * here, by character count against the font's fixed advance width — no canvas
+ * or layout measurement. `right` prose elides with a native CSS ellipsis,
+ * `tail` thinking is left-clipped by CSS, and `pic` is a glyph.
  */
-export function fitLiveChipText(content: LiveChipContent, px: number = LIVE_CHIP_TEXT_PX): string {
-  if (content.mode === "pic" || content.mode === "tail") return content.text;
-  const font = FONTS[content.style];
-  const text = content.text;
-  if (measure(text, font) <= px) return text;
-  if (content.mode === "right") {
-    let lo = 0;
-    let hi = text.length;
-    let best = END;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      const candidate = text.slice(0, mid) + END;
-      if (measure(candidate, font) <= px) { best = candidate; lo = mid + 1; } else hi = mid - 1;
-    }
-    return best;
-  }
-  let lo = 1;
-  let hi = text.length;
-  let best = MID;
-  while (lo <= hi) {
-    const keep = (lo + hi) >> 1;
-    const candidate = midTruncate(text, keep);
-    if (measure(candidate, font) <= px) { best = candidate; lo = keep + 1; } else hi = keep - 1;
-  }
-  return best;
+export function fitLiveChipText(content: LiveChipContent, availPx: number = LIVE_CHIP_TEXT_PX): string {
+  if (content.mode !== "mid") return content.text;
+  const budget = Math.max(4, Math.floor(availPx / CHAR_PX[content.style]));
+  return midTruncate(content.text, budget);
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { liveChipContent } from "./chatLiveChip";
+import { fitLiveChipText, liveChipContent, type LiveChipContent } from "./chatLiveChip";
 import type { ChatPart } from "./components/shared";
 
 function exec(overrides: Partial<Extract<ChatPart, { type: "toolExecution" }>>): ChatPart {
@@ -31,5 +31,26 @@ describe("liveChipContent", () => {
 
   it("tails thinking text", () => {
     expect(liveChipContent({ type: "thinking", text: "line one\nline two" })).toEqual({ text: "line one line two", mode: "tail", style: "prose" });
+  });
+});
+
+describe("fitLiveChipText", () => {
+  const mid = (text: string): LiveChipContent => ({ text, mode: "mid", style: "mono" });
+
+  it("leaves short mono text untouched", () => {
+    expect(fitLiveChipText(mid("echo | grep"))).toBe("echo | grep");
+  });
+
+  it("mid-truncates long mono text by character budget", () => {
+    const long = "a".repeat(80);
+    const fitted = fitLiveChipText(mid(long), 100);
+    expect(fitted).toContain("\u22ef");
+    expect(fitted.length).toBeLessThan(long.length);
+  });
+
+  it("does not truncate right/tail/pic modes (CSS elides those)", () => {
+    const query = "a very long search query that exceeds the width easily";
+    expect(fitLiveChipText({ text: query, mode: "right", style: "prose" }, 40)).toBe(query);
+    expect(fitLiveChipText({ text: "\ud83d\udcf7", mode: "pic", style: "prose" })).toBe("\ud83d\udcf7");
   });
 });

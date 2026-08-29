@@ -410,6 +410,7 @@ export const chatStyles = css`
   .event-chip.live-summary .lc-text.code { font: 11px "SF Mono", "Roboto Mono", ui-monospace, Menlo, monospace; color: #4ca964; }
   .event-chip.live-summary .lc-text.prose { font: 12px system-ui, sans-serif; }
   .event-chip.live-summary .lc-text.pic { justify-content: center; font-size: 15px; }
+  .event-chip.live-summary .lc-text.right { display: block; text-overflow: ellipsis; line-height: 24px; }
   .event-chip.live-summary .lc-text.tail { display: block; text-align: right; line-height: 24px; }
   @keyframes event-chip-pulse { 0%, 100% { border-color: #f2cc60; } 50% { border-color: var(--pi-warning, #d29922); } }
   @media (prefers-reduced-motion: reduce) { .event-chip.live-summary { animation: none; } }
