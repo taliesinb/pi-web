@@ -17,3 +17,6 @@ dist/
 
 # Dev docs site staging output (scripts/build-docs-dev.mjs).
 /docs/.deploy/
+
+# App icon coverage masks, baked from the committed artwork (npm run build:app-icons).
+/src/server/webApp/webAppIconMasks.ts

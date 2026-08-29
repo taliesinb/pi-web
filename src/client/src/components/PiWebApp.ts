@@ -36,6 +36,7 @@ import { PluginRegistry, installPluginRuntimeScope, installWorkspaceLabelScope, 
 import { createPluginWorkspaceBackend } from "../plugins/workspaceBackend";
 import { createWorkspaceFiles as createPluginWorkspaceFiles } from "../plugins/workspaceFiles";
 import { queryNamespace, readNamespacedString, setNamespacedQueryKey } from "../namespacedQueryArgs";
+import { webAppDocumentTitle } from "../../../shared/webAppIdentity";
 import { AppShellController } from "../appShell/appShellController";
 import { BrowserResumeController } from "../appShell/browserResumeController";
 import { NavigationSectionsController, type NavigationSection } from "../appShell/navigationState";
@@ -499,6 +500,10 @@ export class PiWebApp extends LitElement {
   private applyClientConfig(config: PiWebConfigValues): void {
     this.shortcutConfig = config.shortcuts ?? {};
     this.workspaceUploadDefaultFolder = effectiveWorkspaceUploadFolder(config);
+    // The same label the Dock shows, port included, so a window and the
+    // installed app it belongs to are named alike.
+    const port = Number(window.location.port);
+    document.title = webAppDocumentTitle(config.app, Number.isInteger(port) && port > 0 ? port : undefined);
   }
 
   private async refreshAppData(): Promise<void> {

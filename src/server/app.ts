@@ -37,6 +37,8 @@ import { registerMachineProxyRoutes } from "./machines/machineProxyRoutes.js";
 import { registerPluginBackendProxyRoutes } from "./plugins/pluginBackendProxyRoutes.js";
 import { proxyMachinePluginAsset, registerMachinePluginProxyRoutes } from "./machines/machinePluginProxyRoutes.js";
 import type { Project, WorkspaceEffectiveConfig, WorkspaceProviderResolution } from "./types.js";
+import { createWebAppAssets, type WebAppAssets } from "./webApp/webAppAssets.js";
+import { registerWebAppRoutes } from "./webApp/webAppRoutes.js";
 
 export interface AppDependencies {
   projects?: ProjectService;
@@ -48,6 +50,8 @@ export interface AppDependencies {
   piPackages?: PiPackageService;
   piWebStatusCache?: PiWebStatusCache;
   config?: PiWebConfigService;
+  /** The instance's installable-app identity; read from configuration when absent. */
+  webAppAssets?: WebAppAssets;
   clientDist?: string | false;
   logger?: FastifyServerOptions["logger"];
   /** Maximum accepted HTTP request body size in bytes. */
@@ -247,6 +251,8 @@ export async function buildApp(deps: AppDependencies = {}): Promise<FastifyInsta
   registerWorkspaceDeletionRoutes(app, sessionDaemon, "/api/machines/local");
 
   registerMachineProxyRoutes(app, machines);
+
+  registerWebAppRoutes(app, deps.webAppAssets ?? createWebAppAssets((await configService.read()).effectiveConfig.app));
 
   const packagedClientDist = join(dirname(fileURLToPath(import.meta.url)), "..", "client");
   const clientDist = deps.clientDist ?? (existsSync(packagedClientDist) ? packagedClientDist : join(process.cwd(), "dist", "client"));

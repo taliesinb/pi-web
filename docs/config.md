@@ -151,6 +151,9 @@ Rows with JSON key `—` are runtime-only environment variables, not config-file
 | Web/API bind host | `host` | `PI_WEB_HOST` | Global | Not supported locally | Restart web/API |
 | Web/API port | `port` | `PI_WEB_PORT`, `PORT` | Global | Not supported locally | Restart web/API |
 | Dev-server allowed hosts | `allowedHosts` | `PI_WEB_ALLOWED_HOSTS` | Global | Not supported locally | Restart dev web/UI |
+| Installed-app name | `app.name` | `PI_WEB_APP_NAME` | Global | Not supported locally | Reload the tab; an already-installed app keeps the name it captured |
+| Installed-app icon colour | `app.color` | `PI_WEB_APP_COLOR` | Global | Not supported locally | Reload the tab; an already-installed app keeps the icon it captured |
+| Installed-app variant label | `app.variant` | `PI_WEB_APP_VARIANT` | Global | Not supported locally | Reload the tab; set by `npm run variant:serve` for a variant |
 | External filesystem roots | `pathAccess.allowedPaths` | — | Global + project | **Merges**: global roots first, then project roots; duplicates removed | Next file request; refresh existing views if needed |
 | Manual file upload default folder | `uploads.defaultFolder` | — | Global + project | **Overrides**: project value wins for workspaces in that project; otherwise global/default applies | New Upload dialogs and direct drag/drop batches after config/workspace refresh |
 | Upload/body limit | `maxUploadBytes` | `PI_WEB_MAX_UPLOAD_BYTES` | Global | Not supported locally | Restart web/API and session daemon on that machine |
@@ -178,6 +181,14 @@ Rows with JSON key `—` are runtime-only environment variables, not config-file
 | Offline mode | — | `PI_WEB_OFFLINE`, `PI_OFFLINE` | Web/API + session daemon env | Not supported locally | Restart session daemon and web/API after env changes; also disables the [background model catalog refresh](#background-model-catalog-refresh) |
 
 ## Key details
+
+### Installable app identity
+
+Every instance serves its own `manifest.webmanifest`, PNG icons, and favicons, painted from the `app` config keys rather than shipped as files. Safari's "Add to Dock" and Chrome's install read them at install time, so an instance's name and colour are what tell two installed apps apart in the Dock.
+
+`app.name` is the manifest's `name`, defaulting to `pi web`. `app.color` is the icon tile as `#rrggbb`, defaulting to purple for production and to a colour derived from the variant name otherwise; the mark on it flips between near-black and near-white so it stays legible on any tile. `app.variant` names the instance and appears in the manifest's `name`, in its `short_name`, and in the manifest `id` that a browser uses to tell installed apps apart. The browser tab carries the `short_name`, so a window and its Dock icon show the same label.
+
+An installed app captures the name and icon it was installed with. Changing either affects new installs and the browser tab; re-add the app to the Dock to update an existing one.
 
 ### Managed data directory
 

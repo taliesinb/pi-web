@@ -1461,10 +1461,21 @@ function parsePiWebConfigValues(value: unknown): PiWebConfigValues {
     ...optionalField("pathAccess", optionalPathAccess(record["pathAccess"])),
     ...optionalField("uploads", optionalUploads(record["uploads"])),
     ...optionalField("maxUploadBytes", optionalNumber(record, "maxUploadBytes")),
+    ...optionalField("app", optionalAppIdentity(record["app"])),
     ...optionalField("agent", optionalAgent(record["agent"])),
     ...optionalField("spawnSessions", optionalBoolean(record, "spawnSessions")),
     ...optionalField("subsessions", optionalBoolean(record, "subsessions")),
     ...optionalField("askUser", optionalBoolean(record, "askUser")),
+  };
+}
+
+function optionalAppIdentity(value: unknown): PiWebConfigValues["app"] | undefined {
+  if (value === undefined) return undefined;
+  if (!isRecord(value) || Array.isArray(value)) throw new Error("Invalid PI WEB app field");
+  return {
+    ...optionalField("name", optionalString(value, "name")),
+    ...optionalField("color", optionalString(value, "color")),
+    ...optionalField("variant", optionalString(value, "variant")),
   };
 }
 

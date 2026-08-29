@@ -25,15 +25,12 @@ describe("production client build contents", () => {
       expect(references).toContainEqual(expect.stringMatching(/^\.\/assets\/index-[^/]+\.js$/));
       expect(references.filter((reference) => reference.startsWith("/"))).toEqual([]);
 
-      const manifest: unknown = JSON.parse(await readFile(join(outDir, "manifest.webmanifest"), "utf8"));
-      expect(manifest).toMatchObject({
-        start_url: "./",
-        scope: "./",
-        icons: [
-          { src: "./pwa-icon-192.png" },
-          { src: "./pwa-icon-512.png" },
-        ],
-      });
+      // The manifest and the icons name the running instance, which the build
+      // cannot know, so the server paints them instead of the build shipping
+      // them. Their contents are covered by the web app route tests.
+      for (const asset of ["manifest.webmanifest", "favicon.svg", "apple-touch-icon.png", "pwa-icon-192.png", "pwa-icon-512.png"]) {
+        await expect(readFile(join(outDir, asset), "utf8")).rejects.toThrow(/ENOENT/);
+      }
     } finally {
       await rm(outDir, { recursive: true, force: true });
     }

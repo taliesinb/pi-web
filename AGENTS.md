@@ -11,6 +11,12 @@ If you make changes that affect `src/server/sessiond.ts`, session runtime owners
 
 Changes to the web/API/UI side generally only require the `pi-web-ui-dev.service` autoreload/restart path.
 
+## Running a second instance
+
+To exercise the UI without touching the user's live instance, run a variant: `npm run variant:create <name>` once, then `npm run variant:serve <name> -- --copy-from prod`. A variant has its own port, config, data directory and pi agent directory under `~/.pi-web-variants/<name>/`, and its own name and icon colour so its browser tab and installed app are distinguishable. See `docs/variants.md`.
+
+Deletion is confined to a single variant's own directory. Nothing in this feature may remove `~/.pi`, `~/.pi-web`, or anything else outside `$PI_WEB_VARIANTS_DIR`.
+
 ## Documentation boundaries
 
 `README.md` is a concise landing page and quick start. Keep it focused on what PI WEB is, basic requirements, the shortest supported install path, essential commands, the core model, and links to detailed documentation.

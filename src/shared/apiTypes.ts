@@ -137,6 +137,20 @@ export interface PiWebUploadsConfig {
   defaultFolder?: string;
 }
 
+/**
+ * How an instance presents itself to a browser that installs it as a desktop
+ * app. Instances that run side by side, production and each variant, differ
+ * only in these values, so they are what tells two Dock entries apart.
+ */
+export interface PiWebAppIdentityConfig {
+  /** The human name, defaulting to `pi web`. */
+  name?: string;
+  /** The icon tile as `#rrggbb`, defaulting to purple, or to the variant's own hue. */
+  color?: string;
+  /** The variant this instance runs as; absent or empty for production. */
+  variant?: string;
+}
+
 export interface PiWebAgentConfig {
   /** Deprecated and ignored: the multi-implementation CLI abstraction was removed; sessions always run on the bundled pi SDK. Detected for the deprecation warning. */
   command?: string;
@@ -163,6 +177,8 @@ export interface PiWebDeprecatedAgentInput {
 export interface PiWebConfigValues {
   host?: string;
   port?: number;
+  /** How this instance names and colours itself as an installable web app. */
+  app?: PiWebAppIdentityConfig;
   allowedHosts?: string[] | true;
   shortcuts?: PiWebShortcutConfig;
   plugins?: PiWebPluginConfigMap;

@@ -33,6 +33,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "scripts/**/*.ts",
     "vite.config.ts",
     "vitest.config.ts",
     "extensions/**/*.ts",

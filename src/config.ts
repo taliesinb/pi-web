@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, normalize, resolve } from "node:path";
-import type { PiWebConfigValues, PiWebDeprecatedAgentInput } from "./shared/apiTypes.js";
+import type { PiWebAppIdentityConfig, PiWebConfigValues, PiWebDeprecatedAgentInput } from "./shared/apiTypes.js";
+import { parseHexColor } from "./shared/webAppColor.js";
 import { isPiWebPluginId, piWebPluginIdPattern } from "./shared/pluginIds.js";
 
 export type PiWebConfig = PiWebConfigValues;
@@ -172,6 +173,7 @@ export function resolveEffectivePiWebConfig(loaded: LoadedPiWebConfig, options: 
   const port = env["PI_WEB_PORT"] ?? env["PORT"];
   const allowedHosts = env["PI_WEB_ALLOWED_HOSTS"];
   const maxUpload = env["PI_WEB_MAX_UPLOAD_BYTES"];
+  const app = appIdentityFromEnvironment(env, loaded.config.app);
   const agent = effectiveAgentConfig(env, loaded.config);
   return {
     ...loaded,
@@ -181,6 +183,7 @@ export function resolveEffectivePiWebConfig(loaded: LoadedPiWebConfig, options: 
       ...(port !== undefined && port !== "" ? { port: parsePort(port, "PI_WEB_PORT") } : {}),
       ...(allowedHosts !== undefined && allowedHosts !== "" ? { allowedHosts: parseAllowedHostsEnv(allowedHosts) } : {}),
       ...(maxUpload !== undefined && maxUpload !== "" ? { maxUploadBytes: parseMaxUploadBytes(maxUpload, "PI_WEB_MAX_UPLOAD_BYTES") } : {}),
+      ...(app === undefined ? {} : { app }),
       uploads: effectiveUploadsConfig(loaded.config),
       // Always resolved (on by default) so the effective config is the single
       // source of truth for the runtime state and the settings UI toggle.
@@ -198,6 +201,30 @@ export function resolveEffectivePiWebConfig(loaded: LoadedPiWebConfig, options: 
       agent,
     },
   };
+}
+
+/**
+ * The app identity after the environment has its say. The launcher that starts
+ * a variant passes these down to the server it spawns, so the environment wins
+ * over the config file the same way the port does.
+ */
+function appIdentityFromEnvironment(
+  env: NodeJS.ProcessEnv,
+  configured: PiWebAppIdentityConfig | undefined,
+): PiWebAppIdentityConfig | undefined {
+  const name = envValue(env, "PI_WEB_APP_NAME");
+  const color = envValue(env, "PI_WEB_APP_COLOR");
+  const variant = envValue(env, "PI_WEB_APP_VARIANT");
+  if (color !== undefined && parseHexColor(color) === undefined) {
+    throw new Error(`PI WEB config PI_WEB_APP_COLOR must be a hex colour such as "#6d28d9": environment`);
+  }
+  const identity: PiWebAppIdentityConfig = {
+    ...configured,
+    ...(name === undefined ? {} : { name }),
+    ...(color === undefined ? {} : { color }),
+    ...(variant === undefined ? {} : { variant }),
+  };
+  return Object.keys(identity).length === 0 ? undefined : identity;
 }
 
 export function savePiWebConfig(config: PiWebConfig, options: LoadOptions = {}): LoadedPiWebConfig {
@@ -238,6 +265,7 @@ function piWebConfigRecord(config: PiWebConfig): Record<string, unknown> {
   return {
     ...(config.host !== undefined ? { host: config.host } : {}),
     ...(config.port !== undefined ? { port: config.port } : {}),
+    ...(config.app !== undefined ? { app: config.app } : {}),
     ...(config.allowedHosts !== undefined ? { allowedHosts: config.allowedHosts } : {}),
     ...(config.shortcuts !== undefined ? { shortcuts: config.shortcuts } : {}),
     ...(config.plugins !== undefined ? { plugins: config.plugins } : {}),
@@ -256,6 +284,7 @@ function parsePiWebConfig(value: Record<string, unknown>, path: string): PiWebCo
   return {
     ...(value["host"] !== undefined ? { host: parseString(value["host"], "host", path) } : {}),
     ...(value["port"] !== undefined ? { port: parsePort(value["port"], "port", path) } : {}),
+    ...(value["app"] !== undefined ? { app: parseAppIdentityConfig(value["app"], path) } : {}),
     ...(value["allowedHosts"] !== undefined ? { allowedHosts: parseAllowedHosts(value["allowedHosts"], path) } : {}),
     ...(value["shortcuts"] !== undefined ? { shortcuts: parseShortcuts(value["shortcuts"], path) } : {}),
     ...(value["plugins"] !== undefined ? { plugins: parsePlugins(value["plugins"], path) } : {}),
@@ -435,6 +464,24 @@ function isPortableAbsoluteAgentPath(value: string): boolean {
 
 function isSafeAgentDirPath(value: string): boolean {
   return value !== "" && value === value.trim() && !hasControlCharacter(value);
+}
+
+/**
+ * The app identity keys. The colour is validated here rather than at the icon,
+ * so a typo in a config file is reported when the file is read instead of when
+ * a browser first asks for a PNG.
+ */
+function parseAppIdentityConfig(value: unknown, path: string): PiWebAppIdentityConfig {
+  if (!isRecord(value)) throw new Error(`PI WEB config app must be an object: ${path}`);
+  const color = value["color"] === undefined ? undefined : parseString(value["color"], "app.color", path);
+  if (color !== undefined && parseHexColor(color) === undefined) {
+    throw new Error(`PI WEB config app.color must be a hex colour such as "#6d28d9": ${path}`);
+  }
+  return {
+    ...(value["name"] !== undefined ? { name: parseString(value["name"], "app.name", path) } : {}),
+    ...(color !== undefined ? { color } : {}),
+    ...(value["variant"] !== undefined ? { variant: parseString(value["variant"], "app.variant", path) } : {}),
+  };
 }
 
 function parsePort(value: unknown, key: string, path = "environment"): number {

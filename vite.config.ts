@@ -5,6 +5,14 @@ import { extname, join, resolve, sep } from "node:path";
 import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 import { effectivePiWebConfig } from "./src/config";
+import { createWebAppAssets } from "./src/server/webApp/webAppAssets";
+import {
+  WEB_APP_APPLE_TOUCH_ICON,
+  WEB_APP_FAVICON_ICO_PATH,
+  WEB_APP_FAVICON_SVG_PATH,
+  WEB_APP_ICONS,
+  WEB_APP_MANIFEST_PATH,
+} from "./src/shared/webAppIdentity";
 
 const { config } = effectivePiWebConfig();
 const apiPort = config.port ?? 8504;
@@ -78,6 +86,52 @@ async function serveDevDocs(request: IncomingMessage, response: ServerResponse, 
   response.end("Not found");
 }
 
+/**
+ * Serves the instance's manifest, icons and favicon in development.
+ *
+ * The dev server, not the API server, is the origin a browser loads in
+ * development, so it has to answer for the installable-app assets too. Both
+ * ask the same module for them, so a variant looks the same either way.
+ */
+function webAppAssetsPlugin(): Plugin {
+  const assets = createWebAppAssets(config.app);
+  const png = (size: number) => () => ({ body: assets.iconPng(size), type: "image/png" });
+  // The port the browser used, which under hot reload is this dev server's
+  // rather than the API's, and is what an installed app is named after.
+  const requestedPort = (host: string | undefined): number | undefined => {
+    const port = Number(host?.split(":").at(1));
+    if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
+    // A default port is not part of the address a browser shows.
+    return port === 80 || port === 443 ? undefined : port;
+  };
+  const routes = new Map<string, (host: string | undefined) => { body: string | Buffer; type: string }>([
+    [`/${WEB_APP_MANIFEST_PATH}`, (host) => ({ body: assets.manifestJson(requestedPort(host)), type: "application/manifest+json" })],
+    [`/${WEB_APP_FAVICON_SVG_PATH}`, () => ({ body: assets.faviconSvg(), type: "image/svg+xml" })],
+    [`/${WEB_APP_FAVICON_ICO_PATH}`, png(WEB_APP_APPLE_TOUCH_ICON.size)],
+    [`/${WEB_APP_APPLE_TOUCH_ICON.path}`, png(WEB_APP_APPLE_TOUCH_ICON.size)],
+    ...WEB_APP_ICONS.map((icon): [string, () => { body: Buffer; type: string }] => [`/${icon.path}`, png(icon.size)]),
+  ]);
+  return {
+    name: "pi-web-app-assets",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use((request, response, next) => {
+        const path = new URL(request.url ?? "/", "http://localhost").pathname;
+        const asset = routes.get(path);
+        if (asset === undefined) {
+          next();
+          return;
+        }
+        const { body, type } = asset(request.headers.host);
+        response.statusCode = 200;
+        response.setHeader("Content-Type", type);
+        response.setHeader("Cache-Control", "no-store");
+        response.end(body);
+      });
+    },
+  };
+}
+
 function devDocsPlugin(): Plugin {
   return {
     name: "pi-web-dev-docs",
@@ -91,7 +145,7 @@ function devDocsPlugin(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [devDocsPlugin()],
+  plugins: [webAppAssetsPlugin(), devDocsPlugin()],
   root: "src/client",
   base: "./",
   build: {
