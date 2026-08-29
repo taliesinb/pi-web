@@ -107,6 +107,7 @@ async function main() {
   url.searchParams.set("workspace", workspaceId);
   url.searchParams.set("session", primary.sessionId);
   url.searchParams.set("view", "chat");
+  url.searchParams.set("fullscreen", "1");
 
   console.log(`PREVIEW_URL=${url.href}`);
   console.log(`PREVIEW_CLIENT_PORT=${clientPort}`);

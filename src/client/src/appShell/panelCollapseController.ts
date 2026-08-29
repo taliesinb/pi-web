@@ -11,10 +11,27 @@ function readStoredFullscreen(): boolean {
   }
 }
 
+/** A `?fullscreen=1`/`0` query param overrides the stored flag on initial load. */
+export function resolveInitialFullscreen(search: string, stored: boolean): boolean {
+  const param = new URLSearchParams(search).get("fullscreen");
+  if (param === "1" || param === "true") return true;
+  if (param === "0" || param === "false") return false;
+  return stored;
+}
+
+function readInitialFullscreen(): boolean {
+  const stored = readStoredFullscreen();
+  try {
+    return resolveInitialFullscreen(globalThis.location.search, stored);
+  } catch {
+    return stored;
+  }
+}
+
 export class PanelCollapseController implements ReactiveController {
   navigationPanelCollapsed = false;
   workspacePanelCollapsed = false;
-  fullscreen = readStoredFullscreen();
+  fullscreen = readInitialFullscreen();
 
   hostConnected(): void {
     return;
