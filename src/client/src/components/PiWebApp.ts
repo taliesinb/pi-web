@@ -41,6 +41,7 @@ import { AppShellController } from "../appShell/appShellController";
 import { BrowserResumeController } from "../appShell/browserResumeController";
 import { NavigationSectionsController, type NavigationSection } from "../appShell/navigationState";
 import { PanelCollapseController, mainViewClass } from "../appShell/panelCollapseController";
+import { installPiWebDevHooks } from "../devHooks";
 import { PanelResizeController, type PanelResizeConstraints, type ResizablePanelSide } from "../appShell/panelResizeController";
 import { readRoute, resolveAppRoute, resolveWorkspacePanelRouteValue, writeRoute, type AppRoute, type ParsedAppRoute } from "../route";
 import { readSettingsSection, writeSettingsSection, type SettingsSection } from "../settingsRoute";
@@ -124,6 +125,7 @@ export class PiWebApp extends LitElement {
   });
   @state() private unreadSessionIds: ReadonlySet<string> = this.sessionUnread.unreadSessionIds(selectedMachineId(this.state), this.state.sessions);
   private unreadConnected = false;
+  private devHooksUninstall: (() => void) | undefined;
   private committedChatIdentity: string | undefined;
   private readyChatIdentity: string | undefined;
   /** Prevent a global scope invalidation from racing the picker’s own mutation response. */
@@ -349,6 +351,12 @@ export class PiWebApp extends LitElement {
     this.syncSessionUnreadMachines();
     this.piWebStatusTimer = window.setInterval(() => { this.schedulePiWebStatusRefresh(); }, PI_WEB_STATUS_REFRESH_MS);
     this.scheduleSelectedSessionRefresh();
+    if (import.meta.env.DEV) {
+      this.devHooksUninstall = installPiWebDevHooks({
+        getState: () => this.state,
+        submit: (text) => { this.sendPrompt(text); },
+      });
+    }
     void this.loadClientConfig();
     void this.ensureGatewayPluginsLoaded();
     void this.loadProjectsAndRestoreRoute().finally(() => { this.schedulePiWebStatusRefresh(); });
@@ -378,6 +386,8 @@ export class PiWebApp extends LitElement {
     if (this.workspaceDeletionPollTimer !== undefined) window.clearInterval(this.workspaceDeletionPollTimer);
     this.workspaceDeletionPollTimer = undefined;
     this.clearPendingRemoteRouteRestore();
+    this.devHooksUninstall?.();
+    this.devHooksUninstall = undefined;
     super.disconnectedCallback();
   }
 
