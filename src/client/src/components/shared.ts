@@ -161,6 +161,7 @@ export const appStyles = css`
     main.workspace-view chat-view, main.workspace-view prompt-editor, main.workspace-view status-bar,
     main.workspace-view .empty { display: none; }
     main.workspace-view { overflow: hidden; }
+    main:not(.workspace-view) status-bar { position: static; margin: 0 16px 8px; }
   }
   @media (max-width: 760px) {
     .shell { grid-template-columns: minmax(0, 1fr); }
@@ -370,6 +371,9 @@ export const chatStyles = css`
     .notification-list { padding-inline: 8px; }
   }
   .chat { --pi-chat-sticky-top: -26px; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: scroll; overflow-anchor: none; padding: 44px 16px 190px 16px; box-sizing: border-box; }
+  @media (max-width: 1180px) {
+    .chat { padding-top: 16px; }
+  }
   .chat::-webkit-scrollbar { -webkit-appearance: none; width: 12px; background: var(--pi-surface-hover); }
   .chat::-webkit-scrollbar-thumb { background: var(--pi-accent); }
   .scroll-marker { display: block; height: 0; overflow: hidden; pointer-events: none; }
@@ -540,6 +544,9 @@ export const statusBarStyles = css`
   .activity.active { color: var(--pi-success); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .45; flex: 0 0 auto; }
   .activity.active .dot { animation: pulse 1s ease-in-out infinite; opacity: 1; }
+  @media (max-width: 1180px) {
+    .bar { border-top: 1px solid var(--pi-accent-border); border-radius: 8px; }
+  }
   .muted { color: var(--pi-dim); }
   @keyframes pulse { 0%, 100% { transform: scale(.75); opacity: .55; } 50% { transform: scale(1.2); opacity: 1; } }
 `;
