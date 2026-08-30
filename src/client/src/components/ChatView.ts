@@ -167,14 +167,19 @@ export function groupEventChips(messages: ChatLine[], startIndex: number): Group
 }
 
 /** The key of the running (in-progress) event, if any, preferring the rightmost. */
-function runningChipKey(chips: GroupEventChip[]): string | undefined {
+export function runningChipKey(messages: ChatLine[], chips: GroupEventChip[]): string | undefined {
   for (let index = chips.length - 1; index >= 0; index--) {
     const chip = chips[index];
     if (chip === undefined) continue;
     const part = chip.part;
     if (part.type === "toolExecution" && (part.status === "running" || part.status === "pending")) return chip.key;
   }
-  return undefined;
+  // Thinking and announced-but-unstarted calls carry no execution status: they
+  // are in progress exactly while they are the transcript's final part, since
+  // their deltas grow that part in place and anything newer would follow it.
+  const lastPart = messages.at(-1)?.parts.at(-1);
+  if (lastPart === undefined || (lastPart.type !== "thinking" && lastPart.type !== "toolCall")) return undefined;
+  return chips.at(-1)?.key;
 }
 
 /** Whether a queued-message section shows the server clear-queue action. */
@@ -872,7 +877,7 @@ export class ChatView extends LitElement {
   private renderMessageGroup(messages: ChatLine[], startIndex: number, endIndex: number, defaultOpen: boolean) {
     const chips = groupEventChips(messages, startIndex);
     const chipKeys = chips.map((chip) => chip.key);
-    const runningKey = defaultOpen ? runningChipKey(chips) : undefined;
+    const runningKey = defaultOpen ? runningChipKey(messages, chips) : undefined;
     const selectedKey = chips.find((chip) => this.disclosures.isOpen(chip.key, false))?.key;
     return html`
       ${this.renderScrollMarker(this.groupScrollMarkerId(endIndex))}
@@ -882,7 +887,7 @@ export class ChatView extends LitElement {
             ? this.renderLiveSummaryChip(chip, chipKeys, chip.key === selectedKey)
             : this.renderEventChip(chip, chipKeys, chip.key === selectedKey))}
         </div>
-        ${selectedKey === undefined ? nothing : html`<div class="group-detail">${this.renderSelectedEvent(chips, selectedKey)}</div>`}
+        ${selectedKey === undefined ? nothing : html`<div class="group-detail">${this.renderSelectedEvent(chips, selectedKey, runningKey)}</div>`}
       </div>
     `;
   }
@@ -897,10 +902,10 @@ export class ChatView extends LitElement {
     return html`<button type="button" class=${`event-chip live-summary running${selected ? " selected" : ""}`} title=${chip.title} aria-label=${chip.title} aria-pressed=${String(selected)} @click=${() => { this.selectEvent(chipKeys, chip.key); }}><span class="lc-icon">${renderToolIcon(chip.icon)}</span><span class="lc-rule"></span><span class=${`lc-text ${content.style} ${content.mode}`}>${text}</span></button>`;
   }
 
-  private renderSelectedEvent(chips: GroupEventChip[], key: string) {
+  private renderSelectedEvent(chips: GroupEventChip[], key: string, runningKey: string | undefined) {
     const chip = chips.find((candidate) => candidate.key === key);
     if (chip === undefined) return nothing;
-    return html`<event-detail-view class="part" data-event-key=${key} .event=${chip.part}></event-detail-view>`;
+    return html`<event-detail-view class="part" data-event-key=${key} .event=${chip.part} .running=${key === runningKey}></event-detail-view>`;
   }
 
   private selectEvent(chipKeys: string[], key: string): void {

@@ -62,10 +62,14 @@ const ACTION_ICON: Readonly<Record<StripAction, TemplateResult>> = {
 @customElement("event-detail-view")
 export class EventDetailView extends LitElement {
   @property({ attribute: false }) event: ChatPart | undefined;
+  /** While the event is the one in progress, style it live (yellow) like its chip. */
+  @property({ type: Boolean }) running = false;
   @state() private expandedSections = new Set<number>();
 
   private statusClass(): string {
-    return this.event === undefined ? "ok" : eventStatus(this.event);
+    if (this.event === undefined) return "ok";
+    const status = eventStatus(this.event);
+    return this.running && status === "ok" ? "running" : status;
   }
 
   private toggle(index: number): void {
@@ -134,17 +138,19 @@ export class EventDetailView extends LitElement {
         </span>
         ${truncated ? html`<span class="xv-caret"><svg viewBox="0 0 16 16" aria-hidden="true">${CHEVRON}</svg></span>` : nothing}
       </div>
-      ${this.renderContent(section.content, expanded)}
+      ${this.renderContent(section, expanded)}
     `;
   }
 
-  private renderContent(content: SectionContent, expanded: boolean) {
+  private renderContent(section: DetailSection, expanded: boolean) {
+    const content = section.content;
     if (content.kind === "link") return html`<div class="xv-content xv-mono"><div class="ln xv-path">${content.path}</div></div>`;
     if (content.kind === "image") return html`<div class="xv-content xv-image"><div class="ph">${content.caption}</div></div>`;
     const styleClass = content.kind === "diff" ? "xv-diff" : `xv-${content.style}`;
     const wrapClass = expanded && wrapsWhenExpanded(content) ? " wrap" : "";
+    const tickerClass = !expanded && section.ticker === true ? " ticker" : "";
     const segments = expanded ? content.view.full : content.view.contracted;
-    return html`<div class=${`xv-content ${styleClass}${expanded ? " expanded" : ""}${wrapClass}`}>${segments.map(renderSegment)}</div>`;
+    return html`<div class=${`xv-content ${styleClass}${expanded ? " expanded" : ""}${wrapClass}${tickerClass}`}>${segments.map(renderSegment)}</div>`;
   }
 
   static override styles = css`
@@ -177,6 +183,9 @@ export class EventDetailView extends LitElement {
     .xv-strip.open .xv-caret svg { transform: rotate(180deg); }
     .xv.error .xv-caret, .xv.running .xv-caret { color: inherit; }
     .xv-content { margin: 0; }
+    /* Thinking ticker: bottom-anchor the streamed tail and clip the top, so the
+       window always ends at the newest text. Two lines plus the block padding. */
+    .xv-content.ticker { box-sizing: border-box; display: flex; flex-direction: column; justify-content: flex-end; max-height: calc(2 * 1.45em + 16px); overflow: hidden; }
     .xv-content.expanded { max-height: 360px; overflow: auto; }
     .xv-content .ln { white-space: pre; }
     .xv-content.wrap .ln { white-space: pre-wrap; overflow-wrap: anywhere; }

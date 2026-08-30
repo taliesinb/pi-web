@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildCodeView, buildDiffView, buildTextView, buildThinkingView, eventSections, eventStatus, smartJson, toolExecutionSections } from "./chatEventDetail";
+import { buildCodeView, buildDiffView, buildTextView, buildThinkingView, eventSections, eventStatus, smartJson, THINKING_TICKER_CHARS, toolExecutionSections } from "./chatEventDetail";
+
+const thinkingPart = (text: string) => ({ type: "thinking", text }) as const;
 import type { ChatPart, ToolExecutionPart } from "./components/shared";
 
 function texts(segments: readonly { type: string; text?: string }[]): string[] {
@@ -33,11 +35,21 @@ describe("buildTextView", () => {
 });
 
 describe("buildThinkingView", () => {
-  it("shows the last up to three lines", () => {
-    const view = buildThinkingView("l1\nl2\nl3\nl4\nl5");
+  it("shows short thinking in full without a toggle", () => {
+    const view = buildThinkingView("l1\nl2\nl3");
+    expect(view.truncated).toBe(false);
+    expect(texts(view.contracted)).toEqual(["l1", "l2", "l3"]);
+  });
+
+  it("contracts long thinking to the tail of the text as one rolling segment", () => {
+    const head = "a".repeat(300);
+    const tail = "b".repeat(200);
+    const view = buildThinkingView(head + tail);
     expect(view.truncated).toBe(true);
-    expect(texts(view.contracted)).toEqual(["l3", "l4", "l5"]);
-    expect(hasSep(view.contracted)).toBe(false);
+    expect(texts(view.contracted)).toHaveLength(1);
+    const only = texts(view.contracted)[0];
+    expect(only).toHaveLength(THINKING_TICKER_CHARS);
+    expect(only?.endsWith(tail)).toBe(true);
   });
 });
 
@@ -122,5 +134,19 @@ describe("eventSections / eventStatus", () => {
     const part: ChatPart = { type: "toolResult", toolName: "bash", text: "boom", isError: true };
     expect(eventSections(part).map((s) => s.label)).toEqual(["Error"]);
     expect(eventStatus(part)).toBe("error");
+  });
+});
+
+describe("eventSections thinking ticker", () => {
+  it("marks the thinking section as a live ticker", () => {
+    const sections = eventSections(thinkingPart("reasoning away"));
+    expect(sections).toHaveLength(1);
+    expect(sections[0]?.label).toBe("Thinking");
+    expect(sections[0]?.ticker).toBe(true);
+  });
+
+  it("leaves non-thinking sections untickered", () => {
+    const sections = eventSections({ type: "toolCall", toolName: "bash", summary: "ls" });
+    expect(sections[0]?.ticker).toBeUndefined();
   });
 });

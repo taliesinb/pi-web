@@ -34,6 +34,8 @@ export type SectionContent =
 export interface DetailSection {
   readonly label: string;
   readonly content: SectionContent;
+  /** Live tail detail: the contracted view is a bottom-anchored rolling window clipped by CSS. */
+  readonly ticker?: boolean;
 }
 
 function capLine(line: string, width: number): string {
@@ -59,12 +61,16 @@ export function buildTextView(text: string, first = 3, last = 2, width = 80): Li
   return { contracted: [...head, SEP, ...tail], full, truncated: true };
 }
 
-/** Thinking ticker: a rolling window over the last up to three streamed lines. */
-export function buildThinkingView(text: string, width = 80): LineView {
-  const lines = text.split("\n");
-  const full = lines.map((l) => line(l));
-  if (lines.length <= 3) return { contracted: lines.map((l) => line(capLine(l, width))), full, truncated: lines.some((l) => l.length > width) };
-  return { contracted: lines.slice(lines.length - 3).map((l) => line(capLine(l, width))), full, truncated: true };
+/** Thinking ticker: the contracted view is a rolling window over the tail of the
+ * streamed text, sized to overfill about two rendered lines. The component
+ * bottom-anchors and clips it, so the newest reasoning stays visible while it
+ * streams; per-line ellipsis would only ever show stale line beginnings. */
+export const THINKING_TICKER_CHARS = 240;
+
+export function buildThinkingView(text: string): LineView {
+  const full = text.split("\n").map((l) => line(l));
+  if (text.length <= THINKING_TICKER_CHARS) return { contracted: full, full, truncated: false };
+  return { contracted: [line(text.slice(-THINKING_TICKER_CHARS))], full, truncated: true };
 }
 
 function diffClass(l: string): DiffClass {
@@ -242,7 +248,7 @@ export function eventStatus(part: ChatPart): "ok" | "error" | "running" {
 /** The labelled strips for any event chip's detail block (tool, thinking, result, call). */
 export function eventSections(part: ChatPart): DetailSection[] {
   if (part.type === "toolExecution") return toolExecutionSections(part);
-  if (part.type === "thinking") return [textSection("Thinking", "prose", buildThinkingView(part.text), part.text)];
+  if (part.type === "thinking") return [{ ...textSection("Thinking", "prose", buildThinkingView(part.text), part.text), ticker: true }];
   if (part.type === "toolResult") {
     if (part.text === "") return [];
     return part.isError ? [textSection("Error", "error", buildTextView(part.text), part.text)] : [resultSection(part.text)];

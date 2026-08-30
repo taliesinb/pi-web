@@ -18,6 +18,8 @@ import {
   chatQueuedMessageSections,
   chatQueuedSectionShowsClearAction,
   chatSessionWarningRows,
+  groupEventChips,
+  runningChipKey,
 } from "./ChatView";
 import { templateEventHandlerAfterMarker, templateEventHandlerNearMarker } from "../templateInspection.testSupport";
 import { ChatDisclosureController } from "../chatDisclosure";
@@ -514,3 +516,40 @@ function queuedStatus(queuedMessages: QueuedSessionMessage[]): SessionStatus {
     cost: 0,
   };
 }
+
+describe("runningChipKey", () => {
+  it("marks a trailing streaming thinking part as the running chip", () => {
+    const messages: ChatLine[] = [
+      { role: "assistant", parts: [{ type: "toolExecution", toolName: "bash", summary: "", status: "success" }] },
+      { role: "assistant", parts: [{ type: "thinking", text: "weighing options" }] },
+    ];
+    const chips = groupEventChips(messages, 0);
+    expect(runningChipKey(messages, chips)).toBe(chips.at(-1)?.key);
+  });
+
+  it("marks a trailing unstarted tool call as the running chip", () => {
+    const messages: ChatLine[] = [
+      { role: "assistant", parts: [{ type: "toolCall", toolName: "bash", summary: "list files" }] },
+    ];
+    const chips = groupEventChips(messages, 0);
+    expect(runningChipKey(messages, chips)).toBe(chips.at(-1)?.key);
+  });
+
+  it("marks a running tool execution even when it is not the rightmost chip", () => {
+    const messages: ChatLine[] = [
+      { role: "assistant", parts: [{ type: "toolExecution", toolName: "bash", summary: "", status: "running" }] },
+      { role: "assistant", parts: [{ type: "thinking", text: "hmm" }] },
+    ];
+    const chips = groupEventChips(messages, 0);
+    expect(runningChipKey(messages, chips)).toBe(chips[0]?.key);
+  });
+
+  it("returns undefined when every event in the row has finished", () => {
+    const messages: ChatLine[] = [
+      { role: "assistant", parts: [{ type: "toolExecution", toolName: "bash", summary: "", status: "success" }] },
+      { role: "assistant", parts: [{ type: "thinking", text: "done thinking" }, { type: "text", text: "answer" }] },
+    ];
+    const chips = groupEventChips(messages, 0);
+    expect(runningChipKey(messages, chips)).toBeUndefined();
+  });
+});
