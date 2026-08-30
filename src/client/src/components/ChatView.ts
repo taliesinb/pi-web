@@ -819,7 +819,6 @@ export class ChatView extends LitElement {
         ${range}
       </div>
     `;
-    if (this.messages.length) return html`<div class="history-boundary"><span>Beginning of session</span>${range}</div>`;
     return null;
   }
 
