@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { readRoute, resolveAppRoute, writeRoute, type AppRoute } from "./route";
+import { readRoute, readSessionFocusRoute, resolveAppRoute, writeRoute, type AppRoute } from "./route";
 
 const originalWindow = globalThis.window;
 
@@ -103,5 +103,20 @@ describe("route helpers", () => {
 
     expect(pushed).toEqual([]);
     expect(replaced).toEqual([]);
+  });
+});
+
+describe("readSessionFocusRoute", () => {
+  it("reads the session id from the focused-session path", () => {
+    expect(readSessionFocusRoute("/session/abc-123")).toBe("abc-123");
+    expect(readSessionFocusRoute("/session/abc-123/")).toBe("abc-123");
+  });
+
+  it("decodes encoded ids and rejects other paths", () => {
+    expect(readSessionFocusRoute("/session/a%20b")).toBe("a b");
+    expect(readSessionFocusRoute("/")).toBeUndefined();
+    expect(readSessionFocusRoute("/session/")).toBeUndefined();
+    expect(readSessionFocusRoute("/session/a/b")).toBeUndefined();
+    expect(readSessionFocusRoute("/settings/session/x")).toBeUndefined();
   });
 });

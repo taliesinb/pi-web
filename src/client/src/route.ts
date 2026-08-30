@@ -77,6 +77,12 @@ function nonEmpty(value: string | null): string | undefined {
   return value === null || value === "" ? undefined : value;
 }
 
+/** The focused session's id when the path targets the focused-session page, `/session/<id>`. */
+export function readSessionFocusRoute(pathname: string = window.location.pathname): string | undefined {
+  const id = /^\/session\/([^/]+)\/?$/.exec(pathname)?.[1];
+  return id === undefined ? undefined : decodeURIComponent(id);
+}
+
 function isQualifiedContributionId(value: string): value is QualifiedContributionId {
   return /^[a-z][a-z0-9.-]*:[a-z][a-z0-9.-]*$/u.test(value);
 }

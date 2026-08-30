@@ -370,7 +370,7 @@ export const chatStyles = css`
     .notification-header { gap: 4px; padding-inline: 8px; }
     .notification-list { padding-inline: 8px; }
   }
-  .chat { --pi-chat-sticky-top: -26px; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: scroll; overflow-anchor: none; padding: 44px 16px 190px 16px; box-sizing: border-box; }
+  .chat { --pi-chat-sticky-top: -26px; height: 100%; min-height: 0; overflow-x: hidden; overflow-y: scroll; overflow-anchor: none; padding: var(--chat-top-pad, 44px) 16px var(--chat-bottom-pad, 190px) 16px; box-sizing: border-box; }
   @media (max-width: 1180px) {
     .chat { padding-top: 16px; }
   }

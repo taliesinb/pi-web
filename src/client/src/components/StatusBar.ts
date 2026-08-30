@@ -67,9 +67,8 @@ export class StatusBar extends LitElement {
             <span>${warningControl.countText}</span>
           </button>
         `}
-        <button class="selector" title="Select model" @click=${() => this.onSelectModel?.()}>${modelLabel}</button>
-        <button class="selector" title="Set thinking effort" @click=${() => this.onSelectThinking?.()}>${effortLabel} effort</button>
-        <span>↑${formatTokenCount(tokens.input)}</span>
+        ${this.onSelectModel === undefined ? null : html`<button class="selector" title="Select model" @click=${() => this.onSelectModel?.()}>${modelLabel}</button>`}
+        ${this.onSelectThinking === undefined ? null : html`<button class="selector" title="Set thinking effort" @click=${() => this.onSelectThinking?.()}>${effortLabel} effort</button>`}        <span>↑${formatTokenCount(tokens.input)}</span>
         <span>↓${formatTokenCount(tokens.output)}</span>
         <span class="context">${contextText}</span>
         <span>${formatCost(status.cost)}</span>
